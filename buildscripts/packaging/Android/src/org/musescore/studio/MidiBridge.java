@@ -150,7 +150,13 @@ public final class MidiBridge {
         MidiManager.OnDeviceOpenedListener listener = device -> {
             synchronized (MidiBridge.class) {
                 if (device == null) {
-                    clearOpenRequest(appReceives);
+                    if (appReceives) {
+                        if (receivingOpenRequest && receivingDeviceToken.equals(requestedToken)) {
+                            closeReceiving();
+                        }
+                    } else if (sendingOpenRequest && sendingDeviceToken.equals(requestedToken)) {
+                        closeSending();
+                    }
                     return;
                 }
                 if (appReceives) {
@@ -160,8 +166,8 @@ public final class MidiBridge {
                     }
                     MidiOutputPort port = device.openOutputPort(requestedPort);
                     if (port == null) {
-                        receivingOpenRequest = false;
                         safeCloseDevice(device);
+                        closeReceiving();
                         return;
                     }
                     receivingDevice = device;
@@ -189,8 +195,8 @@ public final class MidiBridge {
                     }
                     MidiInputPort port = device.openInputPort(requestedPort);
                     if (port == null) {
-                        sendingOpenRequest = false;
                         safeCloseDevice(device);
+                        closeSending();
                         return;
                     }
                     sendingDevice = device;
