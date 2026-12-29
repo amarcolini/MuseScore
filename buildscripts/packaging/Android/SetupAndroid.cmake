@@ -6,8 +6,9 @@ set(MUE_DOWNLOAD_SOUNDFONT OFF)
 set(QT_QPROCESS_SUPPORTED OFF)
 set(MUSE_MODULE_DRAW_USE_STATIC_DEPS ON)
 
-# Bring up the editor with the framework's stubs for desktop services.
-set(MUSE_MODULE_AUDIO OFF)
+# Enable the real audio engine and Android AAudio output driver. Audio export
+# and desktop audio plugins are separate features and remain disabled here.
+set(MUSE_MODULE_AUDIO ON)
 set(MUSE_MODULE_AUDIOPLUGINS OFF)
 set(MUSE_MODULE_CLOUD OFF)
 set(MUSE_MODULE_DIAGNOSTICS_CRASHPAD_CLIENT OFF)
@@ -17,6 +18,7 @@ set(MUSE_MODULE_MUSESAMPLER OFF)
 set(MUSE_MODULE_UPDATE OFF)
 set(MUSE_MODULE_VST OFF)
 
+set(MUSE_MODULE_AUDIO_EXPORT OFF)
 set(MUE_BUILD_IMPEXP_AUDIOEXPORT_MODULE OFF)
 set(MUE_BUILD_IMPEXP_VIDEOEXPORT_MODULE OFF)
 set(MUE_BUILD_MUSESOUNDS_MODULE OFF)

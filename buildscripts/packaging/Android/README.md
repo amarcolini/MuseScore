@@ -1,8 +1,9 @@
 # Experimental Android build
 
 This configuration packages the Qt editor for ARM64 Android tablets (Android 9
-and later). It uses the desktop editor interface. Audio playback, MIDI
-devices, Muse Sounds, and cloud integration are disabled in this build.
+and later). It uses the desktop editor interface and the Android AAudio output
+backend for score playback. MIDI devices, Muse Sounds, and cloud integration
+are not enabled yet.
 
 Use CMake 3.28 or newer, Ninja, JDK 21, Qt 6.11.2 for Android ARM64 and the
 matching host Qt installation. Install the Qt 5 Compatibility, Shader Tools,

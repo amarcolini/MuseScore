@@ -11,6 +11,7 @@ set_target_properties(MuseScoreStudio PROPERTIES
 set(studio_share_dir "${PROJECT_SOURCE_DIR}/share")
 file(GLOB_RECURSE studio_android_assets CONFIGURE_DEPENDS
     "${studio_share_dir}/styles/*.mss"
+    "${studio_share_dir}/sound/MS Basic.sf3"
     "${studio_share_dir}/templates/*.drm"
     "${studio_share_dir}/templates/*.json"
     "${studio_share_dir}/templates/*.mscx"
