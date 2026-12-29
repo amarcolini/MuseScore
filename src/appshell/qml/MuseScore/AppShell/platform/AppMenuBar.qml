@@ -187,9 +187,21 @@ Item {
         onClosed: {
             appMenuModel.openedMenuId = ""
             if (prv.pendingMenuItem) {
-                Qt.callLater(prv.openPendingMenu)
+                pendingMenuSwitchTimer.restart()
             }
         }
+    }
+
+    // Let the pointer release that closed the old popup finish before the new
+    // popup is shown. Otherwise a touch release can land in the new popup and
+    // immediately close it again.
+    Timer {
+        id: pendingMenuSwitchTimer
+
+        interval: 120
+        repeat: false
+
+        onTriggered: prv.openPendingMenu()
     }
 
     QtObject {
