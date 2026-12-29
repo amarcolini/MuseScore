@@ -21,8 +21,6 @@
  */
 #pragma once
 
-#include <QPointer>
-#include <QSet>
 #include <qqmlintegration.h>
 
 #include "uicomponents/qml/Muse/UiComponents/quickpaintedview.h"
@@ -95,7 +93,6 @@ signals:
 
 protected:
     void paint(QPainter* painter) override;
-    bool eventFilter(QObject* watched, QEvent* event) override;
 
     //! NOTE By default the view shows the current notation of the project
     virtual void onNotationSetup();
@@ -122,7 +119,6 @@ protected slots:
 
 private:
     void onCurrentNotationChanged();
-    void setTabletEventWindow(QObject* window);
 
     void initBackground();
     void paintBackground(const muse::RectF& rect, muse::draw::Painter* painter);
@@ -130,8 +126,6 @@ private:
     muse::RectF correctDrawRect(const muse::RectF& rect) const;
 
     std::shared_ptr<NotationViewInputController> m_inputController;
-    QPointer<QObject> m_tabletEventWindow;
-    QSet<int> m_activeTabletPointers;
     WallpaperLoader m_backgroundWallpaperLoader;
     mutable WallpaperLoader m_foregroundWallpaperLoader; // the cache, the view asks for the wallpaper in a const method
 };

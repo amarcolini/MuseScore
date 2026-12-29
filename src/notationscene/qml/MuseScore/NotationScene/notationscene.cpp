@@ -31,6 +31,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QScreen>
+#include <QTabletEvent>
 #include <QtMath>
 
 #include "async/async.h"
@@ -773,6 +774,17 @@ bool NotationScene::event(QEvent* event)
     }
 
     QEvent::Type eventType = event->type();
+    if (eventType == QEvent::TabletPress || eventType == QEvent::TabletMove || eventType == QEvent::TabletRelease) {
+        auto* tabletEvent = static_cast<QTabletEvent*>(event);
+        if (eventType == QEvent::TabletPress) {
+            forceFocusIn();
+        }
+        PointerEvent pointerEvent = fromQtTabletEvent(tabletEvent);
+        inputController()->pointerEvent(pointerEvent);
+        event->accept();
+        return true;
+    }
+
     auto keyEvent = dynamic_cast<QKeyEvent*>(event);
 
     bool isContextMenuEvent = ((eventType == QEvent::ShortcutOverride && keyEvent->key() == Qt::Key_Menu)
