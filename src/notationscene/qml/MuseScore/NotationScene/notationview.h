@@ -93,6 +93,7 @@ signals:
 
 protected:
     void paint(QPainter* painter) override;
+    bool event(QEvent* event) override;
 
     //! NOTE By default the view shows the current notation of the project
     virtual void onNotationSetup();

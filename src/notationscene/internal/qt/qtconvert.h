@@ -33,6 +33,7 @@
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QTabletEvent>
 #include <QUrl>
 #include <QVariant>
 #include <QWheelEvent>
@@ -119,6 +120,31 @@ inline PointerEvent fromQtMouseEvent(const QMouseEvent* event)
         result.device = PointerEvent::Device::Touch;
     }
     result.position = muse::PointF::fromQPointF(QPointF(event->position().toPoint()));
+    result.button = fromQtMouseButton(event->button());
+    result.buttons = fromQtMouseButtons(event->buttons());
+    result.modifiers = fromQtModifiers(event->modifiers());
+    result.setAccepted(event->isAccepted());
+    return result;
+}
+
+inline PointerEvent fromQtTabletEvent(const QTabletEvent* event)
+{
+    PointerEvent result;
+    switch (event->type()) {
+    case QEvent::TabletPress: result.type = PointerEvent::Type::Press;
+        break;
+    case QEvent::TabletRelease: result.type = PointerEvent::Type::Release;
+        break;
+    default: result.type = PointerEvent::Type::Move;
+        break;
+    }
+    result.device = PointerEvent::Device::Pen;
+    result.pointerId = int(event->pointingDevice()->uniqueId().numericId());
+    result.position = muse::PointF::fromQPointF(QPointF(event->position().toPoint()));
+    result.pressure = event->pressure();
+    result.xTilt = event->xTilt();
+    result.yTilt = event->yTilt();
+    result.rotation = event->rotation();
     result.button = fromQtMouseButton(event->button());
     result.buttons = fromQtMouseButtons(event->buttons());
     result.modifiers = fromQtModifiers(event->modifiers());

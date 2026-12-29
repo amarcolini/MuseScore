@@ -104,6 +104,11 @@ struct PointerEvent : public ViewEvent
     Device device = Device::Mouse;
     int pointerId = 0;
     muse::PointF position;
+    //! Pressure is normalized to [0, 1]; tilt is measured in degrees.
+    double pressure = 0.0;
+    double xTilt = 0.0;
+    double yTilt = 0.0;
+    double rotation = 0.0;
     MouseButton button = NoButton; // the button that caused the event
     MouseButtons buttons; // the buttons that are pressed
     KeyboardModifiers modifiers;

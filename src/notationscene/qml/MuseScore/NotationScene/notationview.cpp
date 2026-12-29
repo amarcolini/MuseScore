@@ -23,6 +23,7 @@
 #include "notationview.h"
 
 #include <QPainter>
+#include <QTabletEvent>
 
 #include "draw/painter.h"
 
@@ -351,4 +352,31 @@ void NotationView::mouseReleaseEvent(QMouseEvent* event)
     if (m_inputController) {
         m_inputController->mouseReleaseEvent(fromQtMouseEvent(event));
     }
+}
+
+bool NotationView::event(QEvent* event)
+{
+    if (event->type() == QEvent::TabletPress || event->type() == QEvent::TabletMove
+        || event->type() == QEvent::TabletRelease) {
+        auto* tabletEvent = static_cast<QTabletEvent*>(event);
+        if (isInited() && m_inputController) {
+            const PointerEvent pointerEvent = fromQtTabletEvent(tabletEvent);
+            switch (pointerEvent.type) {
+            case PointerEvent::Type::Press:
+                m_inputController->mousePressEvent(pointerEvent);
+                break;
+            case PointerEvent::Type::Move:
+                m_inputController->mouseMoveEvent(pointerEvent);
+                break;
+            case PointerEvent::Type::Release:
+                m_inputController->mouseReleaseEvent(pointerEvent);
+                break;
+            default:
+                break;
+            }
+        }
+        event->accept();
+        return true;
+    }
+    return QuickPaintedView::event(event);
 }
