@@ -214,7 +214,8 @@ public final class MidiBridge {
     }
 
     public static synchronized boolean isOpen(boolean appReceives) {
-        return appReceives ? receivingPort != null : sendingPort != null;
+        return appReceives ? receivingPort != null || receivingOpenRequest
+                           : sendingPort != null || sendingOpenRequest;
     }
 
     public static synchronized String poll() {
