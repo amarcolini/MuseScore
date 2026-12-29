@@ -2,8 +2,11 @@
 
 This configuration packages the Qt editor for ARM64 Android tablets (Android 9
 and later). It uses the desktop editor interface and the Android AAudio output
-backend for score playback. MIDI devices, Muse Sounds, and cloud integration
-are not enabled yet.
+backend for score playback. The MIDI module uses Android's MIDI service for
+input and output from devices already exposed to the system. BLE MIDI scanning
+and its runtime permission flow still need implementation, so Bluetooth devices
+that Android has not opened as MIDI devices do not appear in MuseScore yet.
+Muse Sounds and cloud integration are not enabled.
 
 Use CMake 3.28 or newer, Ninja, JDK 21, Qt 6.11.2 for Android ARM64 and the
 matching host Qt installation. Install the Qt 5 Compatibility, Shader Tools,
