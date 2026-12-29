@@ -88,6 +88,12 @@ int main(int argc, char** argv)
 
     app_init_qrc();
 
+#ifdef Q_OS_ANDROID
+    // Qt's Android thread can outlive C++ shutdown and race Android's HWUI
+    // threads when it calls exit(). Let Android terminate the process instead.
+    qputenv("QT_ANDROID_NO_EXIT_CALL", "1");
+#endif
+
     qputenv("QT_STYLE_OVERRIDE", "Fusion");
     qputenv("QML_DISABLE_DISK_CACHE", "true");
 
