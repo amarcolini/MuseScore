@@ -112,9 +112,11 @@ inline PointerEvent fromQtMouseEvent(const QMouseEvent* event)
     // Qt delivers pen input through the mouse event handlers on some platforms,
     // including Android. Preserve the originating device so notation tools can
     // distinguish a pen from a finger or mouse.
-    if (event->pointingDevice()->type() == QInputDevice::DeviceType::Stylus
-        || event->pointingDevice()->type() == QInputDevice::DeviceType::Airbrush) {
+    const QInputDevice::DeviceType deviceType = event->pointingDevice()->type();
+    if (deviceType == QInputDevice::DeviceType::Stylus || deviceType == QInputDevice::DeviceType::Airbrush) {
         result.device = PointerEvent::Device::Pen;
+    } else if (deviceType == QInputDevice::DeviceType::TouchScreen || deviceType == QInputDevice::DeviceType::TouchPad) {
+        result.device = PointerEvent::Device::Touch;
     }
     result.position = muse::PointF::fromQPointF(QPointF(event->position().toPoint()));
     result.button = fromQtMouseButton(event->button());
