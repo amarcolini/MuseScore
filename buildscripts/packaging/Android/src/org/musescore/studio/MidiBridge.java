@@ -41,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class MidiBridge {
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static final ConcurrentLinkedQueue<byte[]> incoming = new ConcurrentLinkedQueue<>();
+    private static final ConcurrentLinkedQueue<byte[]> outgoing = new ConcurrentLinkedQueue<>();
     private static final UUID midiBleUuid = UUID.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700");
     private static final Map<String, BluetoothDevice> scannedBluetoothDevices = new ConcurrentHashMap<>();
 
@@ -195,6 +196,7 @@ public final class MidiBridge {
                     sendingDevice = device;
                     sendingPort = port;
                     sendingOpenRequest = false;
+                    flushOutgoing();
                 }
             }
         };
@@ -221,11 +223,18 @@ public final class MidiBridge {
     }
 
     public static synchronized boolean send(String encoded) {
-        if (sendingPort == null || encoded == null || encoded.isEmpty()) {
+        if (encoded == null || encoded.isEmpty()) {
             return false;
         }
         try {
             byte[] data = Base64.decode(encoded, Base64.NO_WRAP);
+            if (sendingPort == null) {
+                if (sendingOpenRequest) {
+                    outgoing.offer(data);
+                    return true;
+                }
+                return false;
+            }
             sendingPort.send(data, 0, data.length);
             return true;
         } catch (Exception exception) {
@@ -357,6 +366,18 @@ public final class MidiBridge {
         bluetoothScanCallback = null;
     }
 
+    private static void flushOutgoing() {
+        byte[] data;
+        try {
+            while (sendingPort != null && (data = outgoing.poll()) != null) {
+                sendingPort.send(data, 0, data.length);
+            }
+        } catch (Exception exception) {
+            outgoing.clear();
+            closeSending();
+        }
+    }
+
     private static void safeCloseDevice(MidiDevice device) {
         try {
             device.close();
@@ -406,5 +427,6 @@ public final class MidiBridge {
             } catch (Exception ignored) { }
             sendingDevice = null;
         }
+        outgoing.clear();
     }
 }
