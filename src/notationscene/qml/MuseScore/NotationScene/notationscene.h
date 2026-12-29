@@ -276,6 +276,7 @@ private:
     mutable WallpaperLoader m_foregroundWallpaperLoader; // the cache, the scene asks for the wallpaper in a const method
 
     bool m_isMousePressed = false; // the press is not released yet: the loss of the grab cancels it
+    bool m_isTabletPressed = false;
     int m_lastAcceptedKey = -1;
 
     QPointer<QDrag> m_outgoingDrag;

@@ -774,10 +774,22 @@ bool NotationScene::event(QEvent* event)
     }
 
     QEvent::Type eventType = event->type();
+    if (eventType == QEvent::TabletLeaveProximity && m_isTabletPressed) {
+        m_isTabletPressed = false;
+        PointerEvent pointerEvent;
+        pointerEvent.type = PointerEvent::Type::Cancel;
+        pointerEvent.device = PointerEvent::Device::Pen;
+        inputController()->pointerEvent(pointerEvent);
+        event->accept();
+        return true;
+    }
     if (eventType == QEvent::TabletPress || eventType == QEvent::TabletMove || eventType == QEvent::TabletRelease) {
         auto* tabletEvent = static_cast<QTabletEvent*>(event);
         if (eventType == QEvent::TabletPress) {
             forceFocusIn();
+            m_isTabletPressed = true;
+        } else if (eventType == QEvent::TabletRelease) {
+            m_isTabletPressed = false;
         }
         PointerEvent pointerEvent = fromQtTabletEvent(tabletEvent);
         inputController()->pointerEvent(pointerEvent);
