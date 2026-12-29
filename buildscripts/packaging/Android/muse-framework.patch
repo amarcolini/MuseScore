@@ -124,3 +124,41 @@ index 748d322..44ac3c7 100644
      std::shared_ptr<LinuxPlatformTheme> m_platformTheme;
      #else
      std::shared_ptr<StubPlatformTheme> m_platformTheme;
+diff --git a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp b/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
+index cb83ee0b5..c7dc93b9a 100644
+--- a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
++++ b/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
+@@ -22,6 +22,12 @@
+ 
+ #include "generalsoundfontcontroller.h"
+ 
++#ifdef Q_OS_ANDROID
++#include <QDir>
++#include <QFile>
++#include <QStandardPaths>
++#endif
++
+ #include "global/io/path.h"
+ 
+ #include "audio/common/rpc/rpcpacker.h"
+@@ -48,6 +54,20 @@ void GeneralSoundFontController::doLoadSoundFonts()
+     io::paths_t dirs = configuration()->soundFontDirectories();
+ 
+     std::vector<io::path_t> paths;
++#ifdef Q_OS_ANDROID
++    // Android packages the built-in soundfont in Qt resources, but FluidSynth
++    // and the soundfont parser need a real file path. Materialize it once in
++    // the app's private data directory so the normal repository can load it.
++    const QString soundFontDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
++    const QString bundledSoundFont = QStringLiteral(":/studio/sound/MS Basic.sf3");
++    const QString installedSoundFont = QDir(soundFontDir).filePath(QStringLiteral("MS Basic.sf3"));
++    if (QDir().mkpath(soundFontDir) && !QFile::exists(installedSoundFont)) {
++        QFile::copy(bundledSoundFont, installedSoundFont);
++    }
++    if (QFile::exists(installedSoundFont)) {
++        paths.push_back(installedSoundFont.toStdString());
++    }
++#endif
+     for (const io::path_t& dir : dirs) {
+         RetVal<io::paths_t> soundFonts = fileSystem()->scanFiles(dir, filters);
+         if (!soundFonts.ret) {
