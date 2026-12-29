@@ -347,6 +347,7 @@ public final class MidiBridge {
         if (bluetoothScanner == null) {
             return false;
         }
+        scannedBluetoothDevices.clear();
         bluetoothScanCallback = new ScanCallback() {
             @Override
             public void onScanResult(int callbackType, ScanResult result) {
