@@ -300,44 +300,51 @@ FocusScope {
     Component {
         id: onlineScoresComp
 
-        CloudScoresView {
+        Loader {
             id: cloudScoresView
             anchors.fill: parent
+            source: Qt.resolvedUrl("internal/ScoresPage/CloudScoresView.qml")
 
-            viewType: scoresPageModel.viewType
-            searchText: searchField.searchText
-
-            backgroundColor: background.color
-            sideMargin: prv.sideMargin
-
-            navigationSection: navSec
-            navigationOrder: 4
-
-            onCreateNewScoreRequested: {
-                scoresPageModel.createNewScore()
+            onLoaded: {
+                item.viewType = scoresPageModel.viewType
+                item.searchText = searchField.searchText
+                item.backgroundColor = background.color
+                item.sideMargin = prv.sideMargin
+                item.navigationSection = navSec
+                item.navigationOrder = 4
             }
 
-            onOpenScoreRequested: function(scorePath, displayName) {
-                Qt.callLater(scoresPageModel.openScore, scorePath, displayName)
-            }
+            Connections {
+                target: cloudScoresView.item
 
-            onRevealInFileBrowserRequested: function(scorePath) {
-                Qt.callLater(scoresPageModel.revealInFileBrowser, scorePath)
-            }
+                function onCreateNewScoreRequested() {
+                    scoresPageModel.createNewScore()
+                }
 
-            onViewOnlineRequested: function(scoreId) {
-                Qt.callLater(scoresPageModel.viewOnline, scoreId)
-            }
+                function onOpenScoreRequested(scorePath, displayName) {
+                    Qt.callLater(scoresPageModel.openScore, scorePath, displayName)
+                }
 
-            onDeleteScoreRequested: function(scoreId, scoreName) {
-                Qt.callLater(scoresPageModel.deleteScore, scoreId, scoreName)
+                function onRevealInFileBrowserRequested(scorePath) {
+                    Qt.callLater(scoresPageModel.revealInFileBrowser, scorePath)
+                }
+
+                function onViewOnlineRequested(scoreId) {
+                    Qt.callLater(scoresPageModel.viewOnline, scoreId)
+                }
+
+                function onDeleteScoreRequested(scoreId, scoreName) {
+                    Qt.callLater(scoresPageModel.deleteScore, scoreId, scoreName)
+                }
             }
 
             Connections {
                 target: refreshButton
 
                 function onClicked() {
-                    cloudScoresView.refresh()
+                    if (cloudScoresView.item) {
+                        cloudScoresView.item.refresh()
+                    }
                 }
             }
         }

@@ -138,7 +138,10 @@ DockPage {
     Component {
         id: musesoundsComp
 
-        MuseSoundsDevTools {}
+        Loader {
+            anchors.fill: parent
+            source: Qt.resolvedUrl("MuseSounds/MuseSoundsDevTools.qml")
+        }
     }
 
     Component {
