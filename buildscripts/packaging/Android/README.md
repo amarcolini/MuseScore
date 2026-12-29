@@ -4,11 +4,18 @@ This configuration packages the Qt editor for ARM64 Android tablets (Android 9
 and later). It uses the desktop editor interface and the Android AAudio output
 backend for score playback. The MIDI module uses Android's MIDI service for
 input and output, and scans for BLE MIDI devices from the MIDI device selector.
-Muse Sounds and cloud integration are not enabled.
+Cloud integration and the MuseSounds catalog are enabled. The Android package
+bundles OpenSSL 3 because Qt's HTTPS backend needs its OpenSSL runtime libraries
+on Android.
+
+The MuseSounds catalog and cloud sign-in require a network connection. MuseSampler
+is currently disabled because a compatible ARM64 Android runtime is not shipped
+with this build; the MuseSounds catalog is therefore available without MuseSounds
+playback. MuseScore Basic remains the bundled playback soundfont.
 
 Use CMake 3.28 or newer, Ninja, JDK 21, Qt 6.11.2 for Android ARM64 and the
 matching host Qt installation. Install the Qt 5 Compatibility, Shader Tools,
-and Network Authorization modules with both Qt kits. Install Android NDK r30,
+Network Authorization, and Network modules with both Qt kits. Install Android NDK r30,
 Android SDK Platform 36, and Build Tools 36.0.0. Install the NDK under
 `ANDROID_SDK_ROOT/ndk` so Gradle can strip the packaged native libraries.
 
