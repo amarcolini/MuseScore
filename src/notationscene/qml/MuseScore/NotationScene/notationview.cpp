@@ -334,9 +334,7 @@ void NotationView::mousePressEvent(QMouseEvent* event)
         return;
     }
 
-    PointerEvent pointerEvent;
-    pointerEvent.position = PointF::fromQPointF(event->position());
-    m_inputController->mousePressEvent(pointerEvent);
+    m_inputController->mousePressEvent(fromQtMouseEvent(event));
 }
 
 void NotationView::mouseMoveEvent(QMouseEvent* event)
@@ -345,14 +343,12 @@ void NotationView::mouseMoveEvent(QMouseEvent* event)
         return;
     }
 
-    PointerEvent pointerEvent;
-    pointerEvent.position = PointF::fromQPointF(event->position());
-    m_inputController->mouseMoveEvent(pointerEvent);
+    m_inputController->mouseMoveEvent(fromQtMouseEvent(event));
 }
 
-void NotationView::mouseReleaseEvent(QMouseEvent*)
+void NotationView::mouseReleaseEvent(QMouseEvent* event)
 {
     if (m_inputController) {
-        m_inputController->mouseReleaseEvent(PointerEvent());
+        m_inputController->mouseReleaseEvent(fromQtMouseEvent(event));
     }
 }
