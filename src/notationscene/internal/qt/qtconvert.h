@@ -113,7 +113,9 @@ inline PointerEvent fromQtMouseEvent(const QMouseEvent* event)
     // including Android. Preserve the originating device so notation tools can
     // distinguish a pen from a finger or mouse.
     const QInputDevice::DeviceType deviceType = event->pointingDevice()->type();
-    if (deviceType == QInputDevice::DeviceType::Stylus || deviceType == QInputDevice::DeviceType::Airbrush) {
+    const QPointingDevice::PointerType pointerType = event->pointingDevice()->pointerType();
+    if (deviceType == QInputDevice::DeviceType::Stylus || deviceType == QInputDevice::DeviceType::Airbrush
+        || pointerType == QPointingDevice::PointerType::Pen || pointerType == QPointingDevice::PointerType::Eraser) {
         result.device = PointerEvent::Device::Pen;
         const QEventPoint& point = event->points().first();
         result.pointerId = int(point.uniqueId().numericId());
