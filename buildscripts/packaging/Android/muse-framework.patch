@@ -489,3 +489,24 @@ index 000000000..b3af2562c
 +        onOpened: root.positionCurrentItem()
 +    }
 +}
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml b/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
+index 16e24705f..2d18d979a 100644
+--- a/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
++++ b/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
+@@ -46,0 +47,16 @@ PinchArea {
++        const horizontalScrollRange = root.horizontalScrollbarSize > 0 && root.horizontalScrollbarSize < 1
++                                      ? 1 - root.horizontalScrollbarSize : 0
++        const verticalScrollRange = root.verticalScrollbarSize > 0 && root.verticalScrollbarSize < 1
++                                    ? 1 - root.verticalScrollbarSize : 0
++        if (horizontalScrollRange > 0 && root.width > 0) {
++            const delta = (pinch.previousCenter.x - pinch.center.x)
++                          * root.horizontalScrollbarSize / root.width
++            root.scrollHorizontal(Math.max(0, Math.min(horizontalScrollRange,
++                                                       root.startHorizontalScrollPosition + delta)))
++        }
++        if (verticalScrollRange > 0 && root.height > 0) {
++            const delta = (pinch.previousCenter.y - pinch.center.y)
++                          * root.verticalScrollbarSize / root.height
++            root.scrollVertical(Math.max(0, Math.min(verticalScrollRange,
++                                                     root.startVerticalScrollPosition + delta)))
++        }
