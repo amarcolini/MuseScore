@@ -33,3 +33,7 @@ The Release APK is unsigned. Sign it with Android SDK Build Tools before
 installing it on a tablet.
 
 The Android package uses the experimental ID `org.musescore.studio.experimental`.
+
+For graphics crash diagnosis, pass `-DMUSE_ANDROID_SOFTWARE_RENDERER=ON` to
+`build.sh` to select Qt Quick's software backend. This diagnostic build may not
+render every Qt Quick feature; normal builds use the platform-selected backend.

@@ -7,6 +7,8 @@ set(MUE_DOWNLOAD_SOUNDFONT OFF)
 set(QT_QPROCESS_SUPPORTED OFF)
 set(MUSE_MODULE_DRAW_USE_STATIC_DEPS ON)
 
+option(MUSE_ANDROID_SOFTWARE_RENDERER "Use Qt Quick software rendering for Android diagnostics" OFF)
+
 # Enable the real audio engine and Android AAudio output driver. Audio export
 # and desktop audio plugins are separate features and remain disabled here.
 set(MUSE_MODULE_AUDIO ON)

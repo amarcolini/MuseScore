@@ -237,6 +237,10 @@ qt_add_executable(MuseScoreStudio
     ${APP_SRC}
 )
 
+if (OS_IS_ANDROID AND MUSE_ANDROID_SOFTWARE_RENDERER)
+    target_compile_definitions(MuseScoreStudio PRIVATE MUSE_ANDROID_SOFTWARE_RENDERER=1)
+endif()
+
 ###########################################
 # Setting target properties
 ###########################################
