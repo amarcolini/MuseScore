@@ -26,6 +26,9 @@
 #include <QStyleHints>
 #include <QQuickWindow>
 #include <QSslSocket>
+#ifdef Q_OS_ANDROID
+#include <android/log.h>
+#endif
 
 #include "appfactory.h"
 #include "internal/commandlineparser.h"
@@ -95,6 +98,8 @@ int main(int argc, char** argv)
 #ifdef MUSE_ANDROID_SOFTWARE_RENDERER
     QQuickWindow::setSceneGraphBackend(QStringLiteral("software"));
     qputenv("QSG_INFO", "1");
+    const QByteArray backend = QQuickWindow::sceneGraphBackend().toUtf8();
+    __android_log_print(ANDROID_LOG_INFO, "MuseScore", "Android renderer diagnostic: Qt Quick backend %s", backend.constData());
 #endif
 #endif
 
