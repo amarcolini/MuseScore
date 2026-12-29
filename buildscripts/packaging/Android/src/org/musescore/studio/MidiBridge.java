@@ -4,6 +4,16 @@
  */
 package org.musescore.studio;
 
+import android.Manifest;
+import android.app.Activity;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
 import android.content.Context;
 import android.media.midi.MidiDevice;
 import android.media.midi.MidiDeviceInfo;
@@ -13,35 +23,56 @@ import android.media.midi.MidiOutputPort;
 import android.media.midi.MidiReceiver;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Build;
+import android.os.ParcelUuid;
 import android.util.Base64;
+import android.content.pm.PackageManager;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** JNI-facing adapter for Android's system MIDI service. */
 public final class MidiBridge {
     private static final Handler handler = new Handler(Looper.getMainLooper());
     private static final ConcurrentLinkedQueue<byte[]> incoming = new ConcurrentLinkedQueue<>();
+    private static final UUID midiBleUuid = UUID.fromString("03B80E5A-EDE8-4B33-A751-6CE34EC4C700");
+    private static final Map<String, BluetoothDevice> scannedBluetoothDevices = new ConcurrentHashMap<>();
 
+    private static Activity activity;
     private static MidiManager manager;
     private static MidiDevice receivingDevice;
     private static MidiOutputPort receivingPort;
     private static MidiDevice sendingDevice;
     private static MidiInputPort sendingPort;
-    private static int receivingDeviceId = -1;
-    private static int sendingDeviceId = -1;
+    private static String receivingDeviceToken = "";
+    private static String sendingDeviceToken = "";
     private static boolean receivingOpenRequest;
     private static boolean sendingOpenRequest;
+    private static boolean permissionRequestPending;
+    private static BluetoothLeScanner bluetoothScanner;
+    private static ScanCallback bluetoothScanCallback;
 
     private MidiBridge() { }
 
     public static synchronized void initialize(Context context) {
-        if (manager == null && context != null) {
+        if (context == null) {
+            return;
+        }
+        if (context instanceof Activity) {
+            activity = (Activity) context;
+        }
+        if (manager == null) {
             manager = (MidiManager) context.getApplicationContext().getSystemService(Context.MIDI_SERVICE);
         }
     }
 
-    /** Each line is device id, input port count, output port count, and base64 UTF-8 name. */
+    /** Each line is type|device token, input count, output count, and base64 UTF-8 name. */
     public static synchronized String devices() {
         if (manager == null) {
             return "";
@@ -56,47 +87,73 @@ public final class MidiBridge {
             }
             String name = String.valueOf(info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME));
             String encoded = Base64.encodeToString(name.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
-            result.append(info.getId()).append('\t')
+            result.append("m|").append(info.getId()).append('\t')
                   .append(info.getInputPortCount()).append('\t')
                   .append(info.getOutputPortCount()).append('\t')
                   .append(encoded);
         }
+        for (Map.Entry<String, BluetoothDevice> entry : scannedBluetoothDevices.entrySet()) {
+            if (result.length() > 0) {
+                result.append('\n');
+            }
+            String name = bluetoothDeviceName(entry.getValue());
+            String encoded = Base64.encodeToString(name.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+            result.append("b|").append(entry.getKey()).append("\t1\t1\t").append(encoded);
+        }
         return result.toString();
     }
 
+    /** Scan for standard BLE MIDI devices after the user selects the scan row in MIDI preferences. */
+    public static synchronized boolean scanBluetooth() {
+        if (manager == null) {
+            return false;
+        }
+        if (!hasBluetoothPermissions()) {
+            requestBluetoothPermissions();
+            return true;
+        }
+        startBluetoothScan();
+        return true;
+    }
+
     /** Open an external device output port for app input, or input port for app output. */
-    public static synchronized boolean open(int deviceId, int portNumber, boolean appReceives) {
+    public static synchronized boolean open(String deviceToken, int portNumber, boolean appReceives) {
         if (manager == null || portNumber < 0) {
             return false;
         }
         if (appReceives) {
             closeReceiving();
-            receivingDeviceId = deviceId;
+            receivingDeviceToken = deviceToken;
             receivingOpenRequest = true;
         } else {
             closeSending();
-            sendingDeviceId = deviceId;
+            sendingDeviceToken = deviceToken;
             sendingOpenRequest = true;
         }
-        MidiDeviceInfo info = findDevice(deviceId);
+        boolean isBluetooth = deviceToken.startsWith("b|");
+        int deviceId = parseMidiDeviceId(deviceToken);
+        MidiDeviceInfo info = isBluetooth ? null : findDevice(deviceId);
         int portCount = info == null ? 0 : (appReceives ? info.getOutputPortCount() : info.getInputPortCount());
-        if (info == null || portNumber >= portCount) {
+        if ((!isBluetooth && (info == null || portNumber >= portCount)) || (isBluetooth && portNumber != 0)) {
             if (appReceives) {
                 receivingOpenRequest = false;
+                receivingDeviceToken = "";
             } else {
                 sendingOpenRequest = false;
+                sendingDeviceToken = "";
             }
             return false;
         }
         final int requestedPort = portNumber;
-        manager.openDevice(info, device -> {
+        final String requestedToken = deviceToken;
+        MidiManager.OnDeviceOpenedListener listener = device -> {
             synchronized (MidiBridge.class) {
                 if (device == null) {
                     clearOpenRequest(appReceives);
                     return;
                 }
                 if (appReceives) {
-                    if (!receivingOpenRequest || receivingDeviceId != deviceId) {
+                    if (!receivingOpenRequest || !receivingDeviceToken.equals(requestedToken)) {
                         safeCloseDevice(device);
                         return;
                     }
@@ -125,7 +182,7 @@ public final class MidiBridge {
                         closeReceiving();
                     }
                 } else {
-                    if (!sendingOpenRequest || sendingDeviceId != deviceId) {
+                    if (!sendingOpenRequest || !sendingDeviceToken.equals(requestedToken)) {
                         safeCloseDevice(device);
                         return;
                     }
@@ -140,7 +197,17 @@ public final class MidiBridge {
                     sendingOpenRequest = false;
                 }
             }
-        }, handler);
+        };
+        if (isBluetooth) {
+            BluetoothDevice bluetoothDevice = scannedBluetoothDevices.get(deviceToken.substring(2));
+            if (bluetoothDevice == null) {
+                clearOpenRequest(appReceives);
+                return false;
+            }
+            manager.openBluetoothDevice(bluetoothDevice, listener, handler);
+        } else {
+            manager.openDevice(info, listener, handler);
+        }
         return true;
     }
 
@@ -184,6 +251,112 @@ public final class MidiBridge {
         return null;
     }
 
+    private static int parseMidiDeviceId(String token) {
+        if (!token.startsWith("m|")) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(token.substring(2));
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private static String bluetoothDeviceName(BluetoothDevice device) {
+        try {
+            String name = device.getName();
+            return name == null || name.isEmpty() ? "Bluetooth MIDI device" : name;
+        } catch (SecurityException ignored) {
+            return "Bluetooth MIDI device";
+        }
+    }
+
+    private static boolean hasBluetoothPermissions() {
+        if (activity == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= 31) {
+            return activity.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED
+                    && activity.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+        }
+        return activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private static void requestBluetoothPermissions() {
+        if (activity == null || permissionRequestPending) {
+            return;
+        }
+        permissionRequestPending = true;
+        String[] permissions = Build.VERSION.SDK_INT >= 31
+                ? new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT }
+                : new String[] { Manifest.permission.ACCESS_FINE_LOCATION };
+        Activity currentActivity = activity;
+        currentActivity.runOnUiThread(() -> currentActivity.requestPermissions(permissions, 4872));
+        retryBluetoothScanForPermission(0);
+    }
+
+    private static void retryBluetoothScanForPermission(int attempt) {
+        if (hasBluetoothPermissions()) {
+            synchronized (MidiBridge.class) {
+                permissionRequestPending = false;
+                startBluetoothScan();
+            }
+            return;
+        }
+        if (attempt >= 60) {
+            permissionRequestPending = false;
+            return;
+        }
+        handler.postDelayed(() -> retryBluetoothScanForPermission(attempt + 1), 500);
+    }
+
+    private static synchronized void startBluetoothScan() {
+        if (activity == null || bluetoothScanCallback != null) {
+            return;
+        }
+        BluetoothManager bluetoothManager = (BluetoothManager) activity.getSystemService(Context.BLUETOOTH_SERVICE);
+        BluetoothAdapter adapter = bluetoothManager == null ? null : bluetoothManager.getAdapter();
+        bluetoothScanner = adapter == null ? null : adapter.getBluetoothLeScanner();
+        if (bluetoothScanner == null) {
+            return;
+        }
+        bluetoothScanCallback = new ScanCallback() {
+            @Override
+            public void onScanResult(int callbackType, ScanResult result) {
+                BluetoothDevice device = result.getDevice();
+                if (device != null) {
+                    try {
+                        scannedBluetoothDevices.put(device.getAddress(), device);
+                    } catch (SecurityException ignored) { }
+                }
+            }
+
+            @Override
+            public void onScanFailed(int errorCode) {
+                stopBluetoothScan();
+            }
+        };
+        List<ScanFilter> filters = Collections.singletonList(
+                new ScanFilter.Builder().setServiceUuid(new ParcelUuid(midiBleUuid)).build());
+        ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+        try {
+            bluetoothScanner.startScan(filters, settings, bluetoothScanCallback);
+            handler.postDelayed(MidiBridge::stopBluetoothScan, 30000);
+        } catch (SecurityException exception) {
+            bluetoothScanCallback = null;
+        }
+    }
+
+    private static synchronized void stopBluetoothScan() {
+        if (bluetoothScanner == null || bluetoothScanCallback == null) {
+            return;
+        }
+        try {
+            bluetoothScanner.stopScan(bluetoothScanCallback);
+        } catch (SecurityException ignored) { }
+        bluetoothScanCallback = null;
+    }
+
     private static void safeCloseDevice(MidiDevice device) {
         try {
             device.close();
@@ -193,16 +366,16 @@ public final class MidiBridge {
     private static void clearOpenRequest(boolean appReceives) {
         if (appReceives) {
             receivingOpenRequest = false;
-            receivingDeviceId = -1;
+            receivingDeviceToken = "";
         } else {
             sendingOpenRequest = false;
-            sendingDeviceId = -1;
+            sendingDeviceToken = "";
         }
     }
 
     private static void closeReceiving() {
         receivingOpenRequest = false;
-        receivingDeviceId = -1;
+        receivingDeviceToken = "";
         if (receivingPort != null) {
             try {
                 receivingPort.close();
@@ -220,7 +393,7 @@ public final class MidiBridge {
 
     private static void closeSending() {
         sendingOpenRequest = false;
-        sendingDeviceId = -1;
+        sendingDeviceToken = "";
         if (sendingPort != null) {
             try {
                 sendingPort.close();

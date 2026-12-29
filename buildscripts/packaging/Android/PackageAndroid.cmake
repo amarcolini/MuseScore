@@ -7,6 +7,24 @@ set_target_properties(MuseScoreStudio PROPERTIES
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}"
 )
 
+qt_add_android_permission(MuseScoreStudio
+    NAME android.permission.BLUETOOTH_SCAN
+    ATTRIBUTES usesPermissionFlags neverForLocation
+)
+qt_add_android_permission(MuseScoreStudio NAME android.permission.BLUETOOTH_CONNECT)
+qt_add_android_permission(MuseScoreStudio
+    NAME android.permission.BLUETOOTH
+    ATTRIBUTES maxSdkVersion 30
+)
+qt_add_android_permission(MuseScoreStudio
+    NAME android.permission.BLUETOOTH_ADMIN
+    ATTRIBUTES maxSdkVersion 30
+)
+qt_add_android_permission(MuseScoreStudio
+    NAME android.permission.ACCESS_FINE_LOCATION
+    ATTRIBUTES maxSdkVersion 30
+)
+
 # Android apps have no desktop installation directory. Make the editor's
 # built-in data available through the read-only Qt resource filesystem.
 set(studio_share_dir "${PROJECT_SOURCE_DIR}/share")
