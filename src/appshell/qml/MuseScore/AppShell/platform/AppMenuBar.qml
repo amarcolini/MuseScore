@@ -215,7 +215,15 @@ Item {
                     menuLoader.parent = item
                     menuLoader.accessibleName = item.title
 
-                    Qt.callLater(menuLoader.open, item.item.subitems)
+                    // Keep the existing popup alive while moving between sibling menus.
+                    // Closing and asynchronously reopening the shared loader can make the
+                    // first tap only dismiss the current menu on touch devices.
+                    if (menuLoader.isMenuOpened) {
+                        menuLoader.update(item.item.subitems)
+                        menuLoader.menu.open()
+                    } else {
+                        menuLoader.open(item.item.subitems)
+                    }
 
                     return
                 }
