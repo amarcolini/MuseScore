@@ -162,3 +162,54 @@ index cb83ee0b5..c7dc93b9a 100644
      for (const io::path_t& dir : dirs) {
          RetVal<io::paths_t> soundFonts = fileSystem()->scanFiles(dir, filters);
          if (!soundFonts.ret) {
+diff --git a/framework/midi/internal/platform/android/androidmidiinport.cpp b/framework/midi/internal/platform/android/androidmidiinport.cpp
+index ba8c5b073..b42dfd7fd 100644
+--- a/framework/midi/internal/platform/android/androidmidiinport.cpp
++++ b/framework/midi/internal/platform/android/androidmidiinport.cpp
+@@ -163,15 +163,27 @@ void AndroidMidiInPort::emitMidiBytes(const std::vector<uint8_t>& bytes)
+     };
+ 
+     for (const uint8_t byte : bytes) {
++        if (byte >= 0xF8) { // MIDI real-time messages may interleave with any message, including SysEx.
++            const uint32_t word = (static_cast<uint32_t>(Event::MessageType::SystemRealTime) << 28)
++                                  | (static_cast<uint32_t>(byte) << 16);
++            m_eventReceived.send(tickNow(), Event({ word, 0, 0, 0 }));
++            continue;
++        }
++
+         if (!m_sysex.empty()) {
+-            m_sysex.push_back(byte);
+-            if (byte == 0xF7) {
+-                for (const Event& event : Event::fromMidi10SysExBytes(m_sysex.data(), m_sysex.size())) {
+-                    m_eventReceived.send(tickNow(), event);
+-                }
++            if (byte & 0x80 && byte != 0xF7) {
++                // A new status before SysEx termination invalidates the partial SysEx.
+                 m_sysex.clear();
++            } else {
++                m_sysex.push_back(byte);
++                if (byte == 0xF7) {
++                    for (const Event& event : Event::fromMidi10SysExBytes(m_sysex.data(), m_sysex.size())) {
++                        m_eventReceived.send(tickNow(), event);
++                    }
++                    m_sysex.clear();
++                }
++                continue;
+             }
+-            continue;
+         }
+ 
+         if (byte == 0xF0) {
+@@ -180,12 +192,6 @@ void AndroidMidiInPort::emitMidiBytes(const std::vector<uint8_t>& bytes)
+             m_runningStatus = 0;
+             continue;
+         }
+-        if (byte >= 0xF8) { // MIDI real-time messages may interleave with other messages.
+-            const uint32_t word = (static_cast<uint32_t>(Event::MessageType::SystemRealTime) << 28)
+-                                  | (static_cast<uint32_t>(byte) << 16);
+-            m_eventReceived.send(tickNow(), Event({ word, 0, 0, 0 }));
+-            continue;
+-        }
+         if (byte & 0x80) {
+             m_pendingMessage.clear();
+             if (byte < 0xF0) {
