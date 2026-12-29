@@ -186,6 +186,9 @@ Item {
 
         onClosed: {
             appMenuModel.openedMenuId = ""
+            if (prv.pendingMenuItem) {
+                Qt.callLater(prv.openPendingMenu)
+            }
         }
     }
 
@@ -195,6 +198,7 @@ Item {
         property var openedMenu: null
         property bool needRestoreNavigationAfterClose: false
         property string lastOpenedMenuId: ""
+        property var pendingMenuItem: null
 
         function openMenu(menuId, byHover) {
             var children = contentRow.children
@@ -211,23 +215,34 @@ Item {
                         }
                     }
 
+                    if (menuLoader.isMenuOpened) {
+                        pendingMenuItem = item
+                        menuLoader.close()
+                        return
+                    }
+
                     menuLoader.menuId = menuId
                     menuLoader.parent = item
                     menuLoader.accessibleName = item.title
 
-                    // Keep the existing popup alive while moving between sibling menus.
-                    // Closing and asynchronously reopening the shared loader can make the
-                    // first tap only dismiss the current menu on touch devices.
-                    if (menuLoader.isMenuOpened) {
-                        menuLoader.update(item.item.subitems)
-                        menuLoader.menu.open()
-                    } else {
-                        menuLoader.open(item.item.subitems)
-                    }
+                    menuLoader.open(item.item.subitems)
 
                     return
                 }
             }
+        }
+
+        function openPendingMenu() {
+            var item = pendingMenuItem
+            pendingMenuItem = null
+            if (!item) {
+                return
+            }
+
+            menuLoader.menuId = item.menuId
+            menuLoader.parent = item
+            menuLoader.accessibleName = item.title
+            menuLoader.open(item.item.subitems)
         }
 
         function hasNavigatedItem() {
