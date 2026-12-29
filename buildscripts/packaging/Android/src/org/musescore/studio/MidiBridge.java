@@ -113,8 +113,7 @@ public final class MidiBridge {
             requestBluetoothPermissions();
             return true;
         }
-        startBluetoothScan();
-        return true;
+        return startBluetoothScan();
     }
 
     /** Open an external device output port for app input, or input port for app output. */
@@ -206,15 +205,24 @@ public final class MidiBridge {
                 }
             }
         };
-        if (isBluetooth) {
-            BluetoothDevice bluetoothDevice = scannedBluetoothDevices.get(deviceToken.substring(2));
-            if (bluetoothDevice == null) {
-                clearOpenRequest(appReceives);
-                return false;
+        try {
+            if (isBluetooth) {
+                BluetoothDevice bluetoothDevice = scannedBluetoothDevices.get(deviceToken.substring(2));
+                if (bluetoothDevice == null) {
+                    clearOpenRequest(appReceives);
+                    return false;
+                }
+                manager.openBluetoothDevice(bluetoothDevice, listener, handler);
+            } else {
+                manager.openDevice(info, listener, handler);
             }
-            manager.openBluetoothDevice(bluetoothDevice, listener, handler);
-        } else {
-            manager.openDevice(info, listener, handler);
+        } catch (RuntimeException exception) {
+            if (appReceives && receivingOpenRequest && receivingDeviceToken.equals(requestedToken)) {
+                closeReceiving();
+            } else if (!appReceives && sendingOpenRequest && sendingDeviceToken.equals(requestedToken)) {
+                closeSending();
+            }
+            return false;
         }
         return true;
     }
@@ -326,15 +334,18 @@ public final class MidiBridge {
         handler.postDelayed(() -> retryBluetoothScanForPermission(attempt + 1), 500);
     }
 
-    private static synchronized void startBluetoothScan() {
+    private static synchronized boolean startBluetoothScan() {
         if (activity == null || bluetoothScanCallback != null) {
-            return;
+            return bluetoothScanCallback != null;
         }
         BluetoothManager bluetoothManager = (BluetoothManager) activity.getSystemService(Context.BLUETOOTH_SERVICE);
         BluetoothAdapter adapter = bluetoothManager == null ? null : bluetoothManager.getAdapter();
+        if (adapter == null || !adapter.isEnabled()) {
+            return false;
+        }
         bluetoothScanner = adapter == null ? null : adapter.getBluetoothLeScanner();
         if (bluetoothScanner == null) {
-            return;
+            return false;
         }
         bluetoothScanCallback = new ScanCallback() {
             @Override
@@ -358,8 +369,11 @@ public final class MidiBridge {
         try {
             bluetoothScanner.startScan(filters, settings, bluetoothScanCallback);
             handler.postDelayed(MidiBridge::stopBluetoothScan, 30000);
-        } catch (SecurityException exception) {
+            return true;
+        } catch (RuntimeException exception) {
             bluetoothScanCallback = null;
+            bluetoothScanner = null;
+            return false;
         }
     }
 
