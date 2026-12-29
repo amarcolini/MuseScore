@@ -29,6 +29,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPointingDevice>
+#include <QTabletEvent>
 
 #include "notationscene/internal/qt/qtconvert.h"
 
@@ -126,6 +127,32 @@ TEST(NotationScene_QtConvertTests, FromQtMouseEvent_Stylus_PreservesPenDeviceAnd
     //! [THEN] Pen identity and the precise position are kept
     EXPECT_EQ(event.device, PointerEvent::Device::Pen);
     EXPECT_EQ(event.position, PointF(10.25, 20.75));
+}
+
+TEST(NotationScene_QtConvertTests, FromQtTabletEvent_PreservesPenPressureTiltAndRotation)
+{
+    //! [GIVEN] A tablet event with pressure, tilt, and rotation data
+    const QPointingDevice stylus("stylus", 1, QInputDevice::DeviceType::Stylus,
+                                 QPointingDevice::PointerType::Pen,
+                                 QInputDevice::Capability::Position | QInputDevice::Capability::Pressure
+                                 | QInputDevice::Capability::Rotation | QInputDevice::Capability::XTilt
+                                 | QInputDevice::Capability::YTilt,
+                                 1, 1);
+    const QPointF position(10.25, 20.75);
+    QTabletEvent qevent(QEvent::TabletPress, &stylus, position, position,
+                        0.65, 12.0f, -23.0f, 0.0f, 45.0, 0.0f,
+                        Qt::NoModifier, Qt::LeftButton, Qt::LeftButton);
+
+    //! [WHEN] Converting it
+    const PointerEvent event = fromQtTabletEvent(&qevent);
+
+    //! [THEN] Pen identity and all available drawing axes are preserved
+    EXPECT_EQ(event.device, PointerEvent::Device::Pen);
+    EXPECT_EQ(event.position, PointF(10.25, 20.75));
+    EXPECT_DOUBLE_EQ(event.pressure, 0.65);
+    EXPECT_DOUBLE_EQ(event.xTilt, 12.0);
+    EXPECT_DOUBLE_EQ(event.yTilt, -23.0);
+    EXPECT_DOUBLE_EQ(event.rotation, 45.0);
 }
 
 TEST(NotationScene_QtConvertTests, ToQtMimeData_CopiesFormatsAndText)
