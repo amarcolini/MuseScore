@@ -96,7 +96,9 @@ PropertyView {
             }
 
             function onIsOpenedChanged() {
-                popupController.setDropdown(dropdownLoader.item.dropdown)
+                if (Qt.platform.os !== "android") {
+                    popupController.setDropdown(dropdownLoader.item.dropdown)
+                }
             }
         }
     }

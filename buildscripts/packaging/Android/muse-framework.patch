@@ -213,3 +213,279 @@ index ba8c5b073..b42dfd7fd 100644
          if (byte & 0x80) {
              m_pendingMessage.clear();
              if (byte < 0xF0) {
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt b/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt
+index 935bd0157..f1267b624 100644
+--- a/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt
++++ b/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt
+@@ -194,6 +194,7 @@ qt_add_qml_module(muse_uicomponents_qml
+         internal/PopupContent.qml
+         internal/StyledDropdownLoader.qml
+         internal/StyledDropdownView.qml
++        internal/InlineStyledDropdownView.qml
+         internal/StyledMenu.qml
+         internal/StyledMenuItem.qml
+         internal/ValueListHeaderItem.qml
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml b/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
+index 0bf06b526..aacc9b32d 100644
+--- a/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
++++ b/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
+@@ -64,32 +64,71 @@ Loader {
+         }
+     }
+ 
+-    sourceComponent: StyledDropdownView {
+-        id: item
++    sourceComponent: Qt.platform.os === "android" ? androidDropdownComponent : desktopDropdownComponent
+ 
+-        visibleItemsCount: loader.visibleItemsCount
+-        currentIndex: loader.currentIndex
+-        itemWidth: loader.itemWidth
+-        itemHeight: loader.itemHeight
+-        fitsContents: loader.fitsContents
++    Component {
++        id: desktopDropdownComponent
+ 
+-        contentListItem: loader.contentListItem
+-        textRole: loader.textRole
+-        valueRole: loader.valueRole
++        StyledDropdownView {
++            id: item
+ 
+-        itemColor: loader.itemColor
+-        background.color: loader.backgroundColor
++            visibleItemsCount: loader.visibleItemsCount
++            currentIndex: loader.currentIndex
++            itemWidth: loader.itemWidth
++            itemHeight: loader.itemHeight
++            fitsContents: loader.fitsContents
+ 
+-        parentWindow: loader.parentWindow
+-        accessibleWindow: loader.Window.window
++            contentListItem: loader.contentListItem
++            textRole: loader.textRole
++            valueRole: loader.valueRole
+ 
+-        onHandleItem: function(index, value) {
+-            item.close()
+-            Qt.callLater(loader.handleItem, index, value)
++            itemColor: loader.itemColor
++            background.color: loader.backgroundColor
++
++            parentWindow: loader.parentWindow
++            accessibleWindow: loader.Window.window
++
++            onHandleItem: function(index, value) {
++                item.close()
++                Qt.callLater(loader.handleItem, index, value)
++            }
++
++            onClosed: {
++                Qt.callLater(prv.unload)
++            }
+         }
++    }
++
++    Component {
++        id: androidDropdownComponent
++
++        InlineStyledDropdownView {
++            id: item
++
++            visibleItemsCount: loader.visibleItemsCount
++            currentIndex: loader.currentIndex
++            itemWidth: loader.itemWidth
++            itemHeight: loader.itemHeight
++            fitsContents: loader.fitsContents
++
++            contentListItem: loader.contentListItem
++            textRole: loader.textRole
++            valueRole: loader.valueRole
++
++            itemColor: loader.itemColor
++            backgroundColor: loader.backgroundColor
++            accessibleWindow: loader.Window.window
++
++            onHandleItem: function(index, value) {
++                item.close()
++                Qt.callLater(loader.handleItem, index, value)
++            }
+ 
+-        onClosed: {
+-            Qt.callLater(prv.unload)
++            onIsOpenedChanged: {
++                if (!item.isOpened) {
++                    Qt.callLater(prv.unload)
++                }
++            }
+         }
+     }
+ 
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledDropdownView.qml b/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledDropdownView.qml
+new file mode 100644
+index 000000000..b3af2562c
+--- /dev/null
++++ b/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledDropdownView.qml
+@@ -0,0 +1,163 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-CLA-applies
++ *
++ * MuseScore Studio
++ * Music Composition & Notation
++ *
++ * Copyright (C) 2026 MuseScore Limited and others
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 3 as
++ * published by the Free Software Foundation.
++ */
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Controls as Controls
++
++import Muse.Ui
++import Muse.UiComponents
++
++Item {
++    id: root
++
++    property var model: null
++    property Component contentListItem: null
++    property int visibleItemsCount: 18
++    property int currentIndex: -1
++    property string textRole: "text"
++    property string valueRole: "value"
++    property int itemWidth: 0
++    property int itemHeight: 30
++    property bool fitsContents: false
++    property color itemColor: ui.theme.buttonColor
++    property color backgroundColor: ui.theme.popupBackgroundColor
++    property var accessibleWindow: root.Window.window
++    property alias isOpened: popup.opened
++    property alias navigation: nav
++
++    readonly property int popupHeight: itemHeight * Math.min(model ? model.length : 0, visibleItemsCount)
++    readonly property real maxTextWidth: {
++        if (!fitsContents || !model) {
++            return itemWidth
++        }
++
++        let width = itemWidth
++        for (let i = 0; i < model.length; ++i) {
++            width = Math.max(width, metrics.advanceWidth(Utils.getItemValue(model, i, textRole, "")) + 40)
++        }
++        return Math.ceil(width)
++    }
++
++    signal handleItem(int index, var value)
++
++    function open() {
++        popup.open()
++        Qt.callLater(positionCurrentItem)
++    }
++
++    function close() {
++        popup.close()
++    }
++
++    function positionCurrentItem() {
++        if (currentIndex >= 0) {
++            list.positionViewAtIndex(currentIndex, ListView.Contain)
++            Qt.callLater(function() {
++                const item = list.itemAtIndex(currentIndex)
++                if (item) {
++                    item.navigation.requestActive()
++                }
++            })
++        }
++    }
++
++    FontMetrics {
++        id: metrics
++        font: ui.theme.bodyFont
++    }
++
++    NavigationControl {
++        id: nav
++    }
++
++    Controls.Popup {
++        id: popup
++
++        popupType: Controls.Popup.Item
++        parent: root.Window.window ? root.Window.window.contentItem : null
++        x: root.mapToItem(parent, 0, root.height).x
++        y: root.mapToItem(parent, 0, root.height).y
++        width: root.maxTextWidth
++        height: Math.min(root.popupHeight + 16, parent ? parent.height : root.popupHeight + 16)
++        padding: 8
++        modal: false
++        focus: false
++        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
++
++        background: Rectangle {
++            color: root.backgroundColor
++            radius: 4
++            border.width: 1
++            border.color: ui.theme.strokeColor
++        }
++
++        contentItem: StyledListView {
++            id: list
++
++            clip: true
++            model: root.model
++            objectName: "Dropdown"
++            navigation.name: "Dropdown"
++            navigation.accessible.name: "Dropdown"
++
++            delegate: ListItemBlank {
++                id: row
++
++                required property int index
++                width: list.width
++                height: root.itemHeight
++                normalColor: root.itemColor
++                isSelected: index === root.currentIndex
++                navigation.name: itemLoader.text
++                navigation.panel: list.navigation
++                navigation.row: index
++                navigation.accessible.name: itemLoader.text
++                navigation.accessible.window: root.accessibleWindow
++
++                Loader {
++                    id: itemLoader
++                    anchors.fill: parent
++                    anchors.leftMargin: 12
++
++                    property string text: root.model && index >= 0
++                                          ? Utils.getItemValue(root.model, index, root.textRole, "") : ""
++                    sourceComponent: root.contentListItem ?? defaultItem
++
++                    onLoaded: {
++                        if (item && item.text !== undefined) {
++                            item.text = Qt.binding(function() { return itemLoader.text })
++                        }
++                    }
++
++                    Component {
++                        id: defaultItem
++                        StyledTextLabel {
++                            anchors.fill: parent
++                            horizontalAlignment: Text.AlignLeft
++                            text: itemLoader.text
++                        }
++                    }
++                }
++
++                onClicked: {
++                    const value = Utils.getItemValue(root.model, index, root.valueRole, undefined)
++                    root.handleItem(index, value)
++                }
++            }
++        }
++
++        onOpened: root.positionCurrentItem()
++    }
++}
