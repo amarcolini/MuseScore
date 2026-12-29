@@ -96,7 +96,6 @@ inline InputMethodEvent fromQtInputMethodEvent(const QInputMethodEvent* event)
     return result;
 }
 
-//! NOTE The position is rounded to whole pixels, like QMouseEvent::pos()
 inline PointerEvent fromQtMouseEvent(const QMouseEvent* event)
 {
     PointerEvent result;
@@ -116,10 +115,14 @@ inline PointerEvent fromQtMouseEvent(const QMouseEvent* event)
     const QInputDevice::DeviceType deviceType = event->pointingDevice()->type();
     if (deviceType == QInputDevice::DeviceType::Stylus || deviceType == QInputDevice::DeviceType::Airbrush) {
         result.device = PointerEvent::Device::Pen;
+        const QEventPoint& point = event->points().first();
+        result.pointerId = int(point.uniqueId().numericId());
+        result.pressure = point.pressure();
+        result.rotation = point.rotation();
     } else if (deviceType == QInputDevice::DeviceType::TouchScreen || deviceType == QInputDevice::DeviceType::TouchPad) {
         result.device = PointerEvent::Device::Touch;
     }
-    result.position = muse::PointF::fromQPointF(QPointF(event->position().toPoint()));
+    result.position = muse::PointF::fromQPointF(event->position());
     result.button = fromQtMouseButton(event->button());
     result.buttons = fromQtMouseButtons(event->buttons());
     result.modifiers = fromQtModifiers(event->modifiers());

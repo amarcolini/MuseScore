@@ -28,6 +28,7 @@
 #include <QInputMethodEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPointingDevice>
 
 #include "notationscene/internal/qt/qtconvert.h"
 
@@ -106,6 +107,25 @@ TEST(NotationScene_QtConvertTests, FromQtMouseEvent_LeftButton_IsConverted)
     EXPECT_EQ(event.button, mu::notation::LeftButton);
     EXPECT_TRUE(event.modifiers & mu::notation::ControlModifier);
     EXPECT_EQ(event.position, PointF(10, 20));
+}
+
+TEST(NotationScene_QtConvertTests, FromQtMouseEvent_Stylus_PreservesPenDeviceAndFractionalPosition)
+{
+    //! [GIVEN] A mouse-routed stylus event at a fractional position
+    const QPointingDevice stylus("stylus", 1, QInputDevice::DeviceType::Stylus,
+                                 QPointingDevice::PointerType::Pen,
+                                 QPointingDevice::Capability::Position | QPointingDevice::Capability::Pressure,
+                                 1, 1);
+    const QPointF position(10.25, 20.75);
+    QMouseEvent qevent(QEvent::MouseButtonPress, position, position, position,
+                       Qt::LeftButton, Qt::LeftButton, Qt::NoModifier, &stylus);
+
+    //! [WHEN] Converting it
+    const PointerEvent event = fromQtMouseEvent(&qevent);
+
+    //! [THEN] Pen identity and the precise position are kept
+    EXPECT_EQ(event.device, PointerEvent::Device::Pen);
+    EXPECT_EQ(event.position, PointF(10.25, 20.75));
 }
 
 TEST(NotationScene_QtConvertTests, ToQtMimeData_CopiesFormatsAndText)
