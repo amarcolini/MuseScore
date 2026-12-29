@@ -228,6 +228,20 @@ Item {
                     }
 
                     if (menuLoader.isMenuOpened) {
+                        if (byHover) {
+                            // Reuse the existing popup window when switching menus
+                            // with stylus or mouse hover. Destroying and recreating
+                            // its QQuickView here can race the Qt Quick render thread
+                            // while it is creating a new OpenGL context on Android.
+                            pendingMenuSwitchTimer.stop()
+                            pendingMenuItem = null
+                            menuLoader.menuId = menuId
+                            menuLoader.parent = item
+                            menuLoader.accessibleName = item.title
+                            menuLoader.open(item.item.subitems)
+                            return
+                        }
+
                         pendingMenuItem = item
                         menuLoader.close()
                         return
