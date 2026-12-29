@@ -23,6 +23,7 @@
 #include "notationview.h"
 
 #include <QPainter>
+#include <QQuickWindow>
 #include <QTabletEvent>
 
 #include "draw/painter.h"
@@ -54,6 +55,11 @@ NotationView::NotationView(QQuickItem* parent)
 
     connect(this, &QQuickPaintedItem::widthChanged, this, &NotationView::onViewSizeChanged);
     connect(this, &QQuickPaintedItem::heightChanged, this, &NotationView::onViewSizeChanged);
+
+    connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow* window) {
+        setTabletEventWindow(window);
+    });
+    setTabletEventWindow(window());
 }
 
 NotationView::~NotationView()
@@ -354,15 +360,40 @@ void NotationView::mouseReleaseEvent(QMouseEvent* event)
     }
 }
 
-bool NotationView::event(QEvent* event)
+void NotationView::setTabletEventWindow(QObject* window)
 {
-    if (event->type() == QEvent::TabletPress || event->type() == QEvent::TabletMove
-        || event->type() == QEvent::TabletRelease) {
+    if (m_tabletEventWindow == window) {
+        return;
+    }
+    if (m_tabletEventWindow) {
+        m_tabletEventWindow->removeEventFilter(this);
+    }
+    m_tabletEventWindow = window;
+    if (m_tabletEventWindow) {
+        m_tabletEventWindow->installEventFilter(this);
+    }
+}
+
+bool NotationView::eventFilter(QObject* watched, QEvent* event)
+{
+    if (watched == m_tabletEventWindow && (event->type() == QEvent::TabletPress || event->type() == QEvent::TabletMove
+                                           || event->type() == QEvent::TabletRelease)) {
         auto* tabletEvent = static_cast<QTabletEvent*>(event);
+        const QPointF viewPosition = mapFromScene(tabletEvent->position());
+        const int pointerId = int(tabletEvent->pointingDevice()->uniqueId().numericId());
+        const bool pointerIsActive = m_activeTabletPointers.contains(pointerId);
+        if (!contains(viewPosition) && !pointerIsActive) {
+            return false;
+        }
         if (isInited() && m_inputController) {
-            const PointerEvent pointerEvent = fromQtTabletEvent(tabletEvent);
+            QTabletEvent viewTabletEvent(tabletEvent->type(), tabletEvent->pointingDevice(), viewPosition,
+                                         tabletEvent->globalPosition(), tabletEvent->pressure(), tabletEvent->xTilt(),
+                                         tabletEvent->yTilt(), tabletEvent->tangentialPressure(), tabletEvent->rotation(),
+                                         tabletEvent->z(), tabletEvent->modifiers(), tabletEvent->button(), tabletEvent->buttons());
+            const PointerEvent pointerEvent = fromQtTabletEvent(&viewTabletEvent);
             switch (pointerEvent.type) {
             case PointerEvent::Type::Press:
+                m_activeTabletPointers.insert(pointerEvent.pointerId);
                 m_inputController->mousePressEvent(pointerEvent);
                 break;
             case PointerEvent::Type::Move:
@@ -370,13 +401,17 @@ bool NotationView::event(QEvent* event)
                 break;
             case PointerEvent::Type::Release:
                 m_inputController->mouseReleaseEvent(pointerEvent);
+                m_activeTabletPointers.remove(pointerEvent.pointerId);
                 break;
             default:
                 break;
             }
         }
+        if (event->type() == QEvent::TabletRelease) {
+            m_activeTabletPointers.remove(pointerId);
+        }
         event->accept();
         return true;
     }
-    return QuickPaintedView::event(event);
+    return QuickPaintedView::eventFilter(watched, event);
 }

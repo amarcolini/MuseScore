@@ -140,7 +140,7 @@ inline PointerEvent fromQtTabletEvent(const QTabletEvent* event)
     }
     result.device = PointerEvent::Device::Pen;
     result.pointerId = int(event->pointingDevice()->uniqueId().numericId());
-    result.position = muse::PointF::fromQPointF(QPointF(event->position().toPoint()));
+    result.position = muse::PointF::fromQPointF(event->position());
     result.pressure = event->pressure();
     result.xTilt = event->xTilt();
     result.yTilt = event->yTilt();
