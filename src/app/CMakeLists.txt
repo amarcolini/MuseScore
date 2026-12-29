@@ -74,7 +74,7 @@ elseif(OS_IS_MAC)
 
     message("MACOSX_BUNDLE_VERSION: ${MACOSX_BUNDLE_LONG_VERSION_STRING}.${MACOSX_BUNDLE_BUNDLE_VERSION}")
 
-elseif(OS_IS_WASM)
+elseif(OS_IS_ANDROID OR OS_IS_WASM)
 
     set(EXECUTABLE_NAME MuseScoreStudio)
 
@@ -324,10 +324,12 @@ endif()
 # INSTALL
 ###########################################
 
-install(TARGETS MuseScoreStudio
-    BUNDLE  DESTINATION .
-    RUNTIME DESTINATION bin
-)
+if (NOT OS_IS_ANDROID)
+    install(TARGETS MuseScoreStudio
+        BUNDLE  DESTINATION .
+        RUNTIME DESTINATION bin
+    )
+endif()
 
 ###########################################
 # Windows
@@ -436,6 +438,10 @@ elseif(OS_IS_MAC)
 ###########################################
 # Wasm
 ###########################################
+elseif(OS_IS_ANDROID)
+
+    include("${PROJECT_SOURCE_DIR}/buildscripts/packaging/Android/PackageAndroid.cmake")
+
 elseif(OS_IS_WASM)
 
     add_custom_command(

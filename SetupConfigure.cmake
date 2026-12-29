@@ -320,6 +320,10 @@ set(MUSE_APP_INSTALL_PREFIX ${CMAKE_INSTALL_PREFIX})
 # MuseScore uses only the async interactive
 set(MUSE_MODULE_INTERACTIVE_SYNC_SUPPORTED OFF)
 
+if (OS_IS_ANDROID)
+    include("${CMAKE_CURRENT_LIST_DIR}/buildscripts/packaging/Android/SetupAndroid.cmake")
+endif()
+
 include(${MUSE_FRAMEWORK_SRC_PATH}/cmake/MuseSetupConfiguration.cmake)
 
 ###########################################

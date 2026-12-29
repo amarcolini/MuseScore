@@ -1,0 +1,126 @@
+diff --git a/buildscripts/cmake/GetPlatformInfo.cmake b/buildscripts/cmake/GetPlatformInfo.cmake
+index 8c51c7b..f2b9388 100644
+--- a/buildscripts/cmake/GetPlatformInfo.cmake
++++ b/buildscripts/cmake/GetPlatformInfo.cmake
+@@ -24,6 +24,8 @@ endif()
+ 
+ if(${CMAKE_CXX_COMPILER} MATCHES "/em\\+\\+(-[a-zA-Z0-9.])?$")
+     set(OS_IS_WASM 1)
++elseif(ANDROID)
++    set(OS_IS_ANDROID 1)
+ elseif(${CMAKE_HOST_SYSTEM_NAME} MATCHES "Windows")
+     set(OS_IS_WIN 1)
+ elseif(${CMAKE_HOST_SYSTEM_NAME} MATCHES "Linux")
+diff --git a/framework/accessibility/internal/accessibilitycontroller.cpp b/framework/accessibility/internal/accessibilitycontroller.cpp
+index c4be47c..833b93f 100644
+--- a/framework/accessibility/internal/accessibilitycontroller.cpp
++++ b/framework/accessibility/internal/accessibilitycontroller.cpp
+@@ -26,7 +26,7 @@
+ #include <QWindow>
+ #include <QTimer>
+ 
+-#ifdef Q_OS_LINUX
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+ #include <QKeyEvent>
+ #include <private/qcoreapplication_p.h>
+ #endif
+@@ -561,7 +561,7 @@ void AccessibilityController::cancelPreviousReading()
+         return;
+     }
+ 
+-#ifdef Q_OS_LINUX
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     //! HACK: it needs for canceling reading the name of previous control on accessibility
+     QKeyEvent* keyEvent = new QKeyEvent(QEvent::KeyPress, Qt::Key_Cancel, Qt::KeyboardModifier::NoModifier, 0, 1, 0);
+     QCoreApplicationPrivate::setEventSpontaneous(keyEvent, true);
+@@ -819,7 +819,7 @@ QAccessibleInterface* AccessibilityController::parentIface(const IAccessible* it
+ 
+ QWindow* AccessibilityController::presentingWindow(QWindow* window) const
+ {
+-#ifdef Q_OS_LINUX
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     //! NOTE: On Linux, a window without a root of its own (e.g. a dialog or a popup) shows no items
+     //! (see AccessibleWindowInterface::resolveWindowRoot), so the window it belongs to shows them
+     for (QWindow* w = window; w; w = w->transientParent()) {
+diff --git a/framework/accessibility/internal/accessiblewindowinterface.cpp b/framework/accessibility/internal/accessiblewindowinterface.cpp
+index 0da719a..31fca45 100644
+--- a/framework/accessibility/internal/accessiblewindowinterface.cpp
++++ b/framework/accessibility/internal/accessiblewindowinterface.cpp
+@@ -59,7 +59,7 @@ AccessibleObject* AccessibleWindowInterface::resolveWindowRoot() const
+         return nullptr;
+     }
+ 
+-#ifdef Q_OS_LINUX
++#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     // On Linux do not walk transientParent to prevent Orca frow re-interperting
+     // the whole window tree, that results in VO delay.
+     return appRoot->windowRoot(m_window);
+diff --git a/framework/global/internal/globalconfiguration.cpp b/framework/global/internal/globalconfiguration.cpp
+index 5756043..c4f70cb 100644
+--- a/framework/global/internal/globalconfiguration.cpp
++++ b/framework/global/internal/globalconfiguration.cpp
+@@ -45,7 +45,11 @@ static const QString INSTALL_ROOT_TOKEN("${INSTALL_ROOT}");
+ 
+ static QString appInstallRoot()
+ {
++#ifdef Q_OS_ANDROID
++    return QStringLiteral(":/studio");
++#else
+     return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/..");
++#endif
+ }
+ 
+ void GlobalConfiguration::init()
+@@ -80,6 +84,8 @@ QString GlobalConfiguration::resolveAppDataPath() const
+ #elif defined(Q_OS_MAC)
+     QDir dir(QCoreApplication::applicationDirPath() + QString("/../Resources"));
+     return dir.absolutePath() + "/";
++#elif defined(Q_OS_ANDROID)
++    return appInstallRoot() + "/";
+ #elif defined(Q_OS_WASM)
+     return "/files/share";
+ #else
+diff --git a/framework/ui/uimodule.cpp b/framework/ui/uimodule.cpp
+index d8ba628..cdf6bbf 100644
+--- a/framework/ui/uimodule.cpp
++++ b/framework/ui/uimodule.cpp
+@@ -47,7 +47,7 @@
+ #elif defined(Q_OS_WIN)
+ #include "internal/platform/windows/windowsplatformtheme.h"
+ #include "internal/platform/windows/winwindowscontroller.h"
+-#elif defined(Q_OS_LINUX)
++#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+ #include "internal/platform/linux/linuxplatformtheme.h"
+ #include "internal/windowscontroller.h"
+ #else
+@@ -82,7 +82,7 @@ void UiModule::registerExports()
+     m_platformTheme = std::make_shared<MacOSPlatformTheme>();
+     #elif defined(Q_OS_WIN)
+     m_platformTheme = std::make_shared<WindowsPlatformTheme>();
+-    #elif defined(Q_OS_LINUX)
++    #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     m_platformTheme = std::make_shared<LinuxPlatformTheme>();
+     #else
+     m_platformTheme = std::make_shared<StubPlatformTheme>();
+diff --git a/framework/ui/uimodule.h b/framework/ui/uimodule.h
+index 748d322..44ac3c7 100644
+--- a/framework/ui/uimodule.h
++++ b/framework/ui/uimodule.h
+@@ -38,7 +38,7 @@ class WidgetStyle;
+ class MacOSPlatformTheme;
+ #elif defined(Q_OS_WIN)
+ class WindowsPlatformTheme;
+-#elif defined(Q_OS_LINUX)
++#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+ class LinuxPlatformTheme;
+ #else
+ class StubPlatformTheme;
+@@ -68,7 +68,7 @@ private:
+     std::shared_ptr<MacOSPlatformTheme> m_platformTheme;
+     #elif defined(Q_OS_WIN)
+     std::shared_ptr<WindowsPlatformTheme> m_platformTheme;
+-    #elif defined(Q_OS_LINUX)
++    #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     std::shared_ptr<LinuxPlatformTheme> m_platformTheme;
+     #else
+     std::shared_ptr<StubPlatformTheme> m_platformTheme;

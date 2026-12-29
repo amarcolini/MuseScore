@@ -32,6 +32,10 @@ else()
                             "DependencyManifest.cmake must run before this module")
     endif()
     list(PREPEND CMAKE_PREFIX_PATH "${NLOHMANN_JSON_PREFIX}" "${JSON_SCHEMA_VALIDATOR_PREFIX}")
+    if (ANDROID)
+        # The NDK restricts package discovery to the cross-compile roots.
+        list(PREPEND CMAKE_FIND_ROOT_PATH "${NLOHMANN_JSON_PREFIX}" "${JSON_SCHEMA_VALIDATOR_PREFIX}")
+    endif()
     set(USE_SYSTEM_NLOHMANN_JSON ON CACHE BOOL "" FORCE)
     set(USE_SYSTEM_JSON_SCHEMA_VALIDATOR ON CACHE BOOL "" FORCE)
     # mnxdom validates with json-schema-cpp by default, but muse_deps provides the legacy
