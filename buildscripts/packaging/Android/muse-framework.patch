@@ -55,6 +55,302 @@ index 0da719a27..31fca45dd 100644
      // On Linux do not walk transientParent to prevent Orca frow re-interperting
      // the whole window tree, that results in VO delay.
      return appRoot->windowRoot(m_window);
+diff --git a/framework/audio/driver/CMakeLists.txt b/framework/audio/driver/CMakeLists.txt
+index 1e790b70b..dbf8be82a 100644
+--- a/framework/audio/driver/CMakeLists.txt
++++ b/framework/audio/driver/CMakeLists.txt
+@@ -51,6 +51,12 @@ if (OS_IS_WIN)
+ 
+         target_link_libraries(muse_audio_driver PRIVATE asiosdk)
+     endif()
++elseif(OS_IS_ANDROID)
++    target_sources(muse_audio_driver PRIVATE
++        platform/android/aaudioaudiodriver.cpp
++        platform/android/aaudioaudiodriver.h
++    )
++    target_link_libraries(muse_audio_driver PRIVATE aaudio)
+ elseif(OS_IS_LIN OR OS_IS_FBSD)
+     target_sources(muse_audio_driver PRIVATE
+         platform/lin/alsaaudiodriver.cpp
+diff --git a/framework/audio/driver/platform/android/aaudioaudiodriver.cpp b/framework/audio/driver/platform/android/aaudioaudiodriver.cpp
+new file mode 100644
+index 000000000..14b6caa65
+--- /dev/null
++++ b/framework/audio/driver/platform/android/aaudioaudiodriver.cpp
+@@ -0,0 +1,157 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ *
++ * MuseScore Studio
++ * Music Composition & Notation
++ *
++ * Copyright (C) 2026 MuseScore Limited and others
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 3 as
++ * published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++#include "aaudioaudiodriver.h"
++
++#include "log.h"
++
++using namespace muse;
++using namespace muse::audio;
++
++AAudioDriver::~AAudioDriver()
++{
++    close();
++}
++
++void AAudioDriver::init()
++{
++}
++
++std::string AAudioDriver::name() const
++{
++    return NAME;
++}
++
++AudioDeviceID AAudioDriver::defaultDevice() const
++{
++    return DEFAULT_DEVICE_ID;
++}
++
++bool AAudioDriver::open(const Spec& spec, Spec* activeSpec)
++{
++    close();
++    if (!spec.output.isValid() || !spec.callback) {
++        LOGE() << "invalid AAudio output spec: " << spec;
++        return false;
++    }
++
++    AAudioStreamBuilder* builder = nullptr;
++    aaudio_result_t result = AAudio_createStreamBuilder(&builder);
++    if (result != AAUDIO_OK || !builder) {
++        LOGE() << "AAudio_createStreamBuilder failed: " << AAudio_convertResultToText(result);
++        return false;
++    }
++
++    AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
++    AAudioStreamBuilder_setSharingMode(builder, AAUDIO_SHARING_MODE_SHARED);
++    AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
++    AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_FLOAT);
++    AAudioStreamBuilder_setSampleRate(builder, static_cast<int32_t>(spec.output.sampleRate));
++    AAudioStreamBuilder_setChannelCount(builder, spec.output.audioChannelCount);
++    AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_MEDIA);
++    AAudioStreamBuilder_setContentType(builder, AAUDIO_CONTENT_TYPE_MUSIC);
++    AAudioStreamBuilder_setDataCallback(builder, &AAudioDriver::onAudioReady, this);
++    AAudioStreamBuilder_setErrorCallback(builder, &AAudioDriver::onErrorAfterClose, this);
++
++    result = AAudioStreamBuilder_openStream(builder, &m_stream);
++    AAudioStreamBuilder_delete(builder);
++    if (result != AAUDIO_OK || !m_stream) {
++        LOGE() << "AAudioStreamBuilder_openStream failed: " << AAudio_convertResultToText(result);
++        m_stream = nullptr;
++        return false;
++    }
++
++    m_activeSpec = spec;
++    m_activeSpec.deviceId = DEFAULT_DEVICE_ID;
++    m_activeSpec.output.sampleRate = static_cast<sample_rate_t>(AAudioStream_getSampleRate(m_stream));
++    m_activeSpec.output.audioChannelCount = static_cast<audioch_t>(AAudioStream_getChannelCount(m_stream));
++    m_activeSpec.output.samplesPerChannel = static_cast<samples_t>(AAudioStream_getFramesPerBurst(m_stream));
++
++    result = AAudioStream_requestStart(m_stream);
++    if (result != AAUDIO_OK) {
++        LOGE() << "AAudioStream_requestStart failed: " << AAudio_convertResultToText(result);
++        close();
++        return false;
++    }
++
++    if (activeSpec) {
++        *activeSpec = m_activeSpec;
++    }
++    m_activeSpecChanged.send(m_activeSpec);
++    return true;
++}
++
++void AAudioDriver::close()
++{
++    if (m_stream) {
++        AAudioStream_requestStop(m_stream);
++        AAudioStream_close(m_stream);
++        m_stream = nullptr;
++    }
++}
++
++bool AAudioDriver::isOpened() const
++{
++    return m_stream != nullptr;
++}
++
++const IAudioDriver::Spec& AAudioDriver::activeSpec() const
++{
++    return m_activeSpec;
++}
++
++async::Channel<IAudioDriver::Spec> AAudioDriver::activeSpecChanged() const
++{
++    return m_activeSpecChanged;
++}
++
++std::vector<samples_t> AAudioDriver::availableOutputDeviceBufferSizes() const
++{
++    return { 128, 192, 256, 384, 512, 1024 };
++}
++
++std::vector<sample_rate_t> AAudioDriver::availableOutputDeviceSampleRates() const
++{
++    return { 44100, 48000 };
++}
++
++AudioDeviceList AAudioDriver::availableOutputDevices() const
++{
++    return { AudioDevice { DEFAULT_DEVICE_ID, "Android default output" } };
++}
++
++async::Notification AAudioDriver::availableOutputDevicesChanged() const
++{
++    return m_availableOutputDevicesChanged;
++}
++
++aaudio_data_callback_result_t AAudioDriver::onAudioReady(AAudioStream*, void* userData, void* audioData, int32_t numFrames)
++{
++    auto* driver = static_cast<AAudioDriver*>(userData);
++    const size_t bytes = static_cast<size_t>(numFrames) * driver->m_activeSpec.output.audioChannelCount * sizeof(float);
++    driver->m_activeSpec.callback(static_cast<uint8_t*>(audioData), static_cast<int>(bytes));
++    return AAUDIO_CALLBACK_RESULT_CONTINUE;
++}
++
++void AAudioDriver::onErrorAfterClose(AAudioStream*, void*, aaudio_result_t error)
++{
++    LOGE() << "AAudio stream error: " << AAudio_convertResultToText(error);
++}
+diff --git a/framework/audio/driver/platform/android/aaudioaudiodriver.h b/framework/audio/driver/platform/android/aaudioaudiodriver.h
+new file mode 100644
+index 000000000..3425ab695
+--- /dev/null
++++ b/framework/audio/driver/platform/android/aaudioaudiodriver.h
+@@ -0,0 +1,58 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ *
++ * MuseScore Studio
++ * Music Composition & Notation
++ *
++ * Copyright (C) 2026 MuseScore Limited and others
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 3 as
++ * published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++#pragma once
++
++#include <aaudio/AAudio.h>
++
++#include "../../../iaudiodriver.h"
++
++namespace muse::audio {
++class AAudioDriver : public IAudioDriver
++{
++public:
++    static constexpr char NAME[] = "AAudio";
++
++    ~AAudioDriver() override;
++    void init() override;
++    std::string name() const override;
++    AudioDeviceID defaultDevice() const override;
++    bool open(const Spec& spec, Spec* activeSpec) override;
++    void close() override;
++    bool isOpened() const override;
++    const Spec& activeSpec() const override;
++    async::Channel<Spec> activeSpecChanged() const override;
++    std::vector<samples_t> availableOutputDeviceBufferSizes() const override;
++    std::vector<sample_rate_t> availableOutputDeviceSampleRates() const override;
++    AudioDeviceList availableOutputDevices() const override;
++    async::Notification availableOutputDevicesChanged() const override;
++
++private:
++    static aaudio_data_callback_result_t onAudioReady(AAudioStream* stream, void* userData,
++                                                      void* audioData, int32_t numFrames);
++    static void onErrorAfterClose(AAudioStream* stream, void* userData, aaudio_result_t error);
++
++    AAudioStream* m_stream = nullptr;
++    Spec m_activeSpec;
++    async::Channel<Spec> m_activeSpecChanged;
++    async::Notification m_availableOutputDevicesChanged;
++};
++}
+diff --git a/framework/audio/main/internal/audioconfiguration.cpp b/framework/audio/main/internal/audioconfiguration.cpp
+index 575e3f105..281a2844a 100644
+--- a/framework/audio/main/internal/audioconfiguration.cpp
++++ b/framework/audio/main/internal/audioconfiguration.cpp
+@@ -65,6 +65,8 @@ void AudioConfiguration::init()
+     settings()->setDefaultValue(AUDIO_DRIVER_KEY, Val("ALSA"));
+ #elif defined(Q_OS_MACOS)
+     settings()->setDefaultValue(AUDIO_DRIVER_KEY, Val("CoreAudio"));
++#elif defined(Q_OS_ANDROID)
++    settings()->setDefaultValue(AUDIO_DRIVER_KEY, Val("AAudio"));
+ #endif
+     settings()->valueChanged(AUDIO_DRIVER_KEY).onReceive(nullptr, [this](const Val&) {
+         m_currentAudioDriverChanged.notify();
+diff --git a/framework/audio/main/internal/audiodriverfactory.cpp b/framework/audio/main/internal/audiodriverfactory.cpp
+index b302083da..d1851c2ee 100644
+--- a/framework/audio/main/internal/audiodriverfactory.cpp
++++ b/framework/audio/main/internal/audiodriverfactory.cpp
+@@ -45,6 +45,10 @@
+ #endif
+ #endif
+ 
++#ifdef Q_OS_ANDROID
++#include "audio/driver/platform/android/aaudioaudiodriver.h"
++#endif
++
+ #ifdef Q_OS_MACOS
+ #include "audio/driver/platform/osx/osxaudiodriver.h"
+ #include "audio/driver/platform/osx/osxdirectaudiodriver.h"
+@@ -76,6 +80,11 @@ std::vector<std::string> AudioDriverFactory::availableAudioDrivers() const
+     return names;
+ #endif // Q_OS_WIN
+ 
++#ifdef Q_OS_ANDROID
++    names.push_back(AAudioDriver::NAME);
++    return names;
++#endif
++
+ #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+     names.push_back("ALSA");
+     if (qEnvironmentVariableIsSet("MUSESCORE_FORCE_ALSA")) {
+@@ -125,6 +134,11 @@ IAudioDriverPtr AudioDriverFactory::createDriver(const std::string& name) const
+     return std::shared_ptr<IAudioDriver>(new WasapiAudioDriver());
+ #endif
+ 
++#ifdef Q_OS_ANDROID
++    UNUSED(name);
++    return std::make_shared<AAudioDriver>();
++#endif
++
+ #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+     if (qEnvironmentVariableIsSet("MUSESCORE_FORCE_ALSA")) {
+         if (name != "ALSA") {
 diff --git a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp b/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
 index cb83ee0b5..c7dc93b9a 100644
 --- a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
@@ -118,14 +414,385 @@ index 57560436e..c4f70cb3b 100644
  #elif defined(Q_OS_WASM)
      return "/files/share";
  #else
-diff --git a/framework/midi/internal/platform/android/androidmidiinport.cpp b/framework/midi/internal/platform/android/androidmidiinport.cpp
-index ba8c5b073..b42dfd7fd 100644
---- a/framework/midi/internal/platform/android/androidmidiinport.cpp
-+++ b/framework/midi/internal/platform/android/androidmidiinport.cpp
-@@ -163,15 +163,27 @@ void AndroidMidiInPort::emitMidiBytes(const std::vector<uint8_t>& bytes)
-     };
+diff --git a/framework/midi/CMakeLists.txt b/framework/midi/CMakeLists.txt
+index cb1b214e3..dcfa76b9a 100644
+--- a/framework/midi/CMakeLists.txt
++++ b/framework/midi/CMakeLists.txt
+@@ -41,7 +41,16 @@ target_sources(muse_midi PRIVATE
+ )
  
-     for (const uint8_t byte : bytes) {
+ include(GetPlatformInfo)
+-if (OS_IS_MAC)
++if (ANDROID)
++    target_sources(muse_midi PRIVATE
++        internal/platform/android/androidmidiinport.cpp
++        internal/platform/android/androidmidiinport.h
++        internal/platform/android/androidmidioutport.cpp
++        internal/platform/android/androidmidioutport.h
++        internal/platform/android/androidmidibridge.cpp
++        internal/platform/android/androidmidibridge.h
++    )
++elseif (OS_IS_MAC)
+     target_sources(muse_midi PRIVATE
+         internal/platform/osx/coremidioutport.cpp
+         internal/platform/osx/coremidioutport.h
+diff --git a/framework/midi/internal/platform/android/androidmidibridge.cpp b/framework/midi/internal/platform/android/androidmidibridge.cpp
+new file mode 100644
+index 000000000..65dcdd172
+--- /dev/null
++++ b/framework/midi/internal/platform/android/androidmidibridge.cpp
+@@ -0,0 +1,157 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ */
++#include "androidmidibridge.h"
++
++#include <QJniObject>
++
++#include <mutex>
++
++#include "global/translation.h"
++#include "log.h"
++
++using namespace muse;
++using namespace muse::midi;
++
++namespace {
++constexpr char JAVA_BRIDGE[] = "org/musescore/studio/MidiBridge";
++std::mutex initializationMutex;
++bool initialized = false;
++
++bool ensureInitialized()
++{
++    std::lock_guard lock(initializationMutex);
++    if (initialized) {
++        return true;
++    }
++    QJniObject activity = QJniObject::callStaticObjectMethod(
++        "org/qtproject/qt/android/QtNative", "activity", "()Landroid/app/Activity;");
++    if (!activity.isValid()) {
++        LOGE() << "Android MIDI: Qt activity is not available";
++        return false;
++    }
++    QJniObject::callStaticMethod<void>(JAVA_BRIDGE, "initialize", "(Landroid/content/Context;)V", activity.object<jobject>());
++    initialized = true;
++    return true;
++}
++
++bool splitId(const MidiDeviceID& id, QString& deviceToken, int& port)
++{
++    const QStringList fields = QString::fromStdString(id).split('|');
++    if (fields.size() != 3 || (fields[0] != QStringLiteral("m") && fields[0] != QStringLiteral("b"))) {
++        return false;
++    }
++    bool portOk = false;
++    port = fields[2].toInt(&portOk);
++    if (!portOk || port < 0 || fields[1].isEmpty()) {
++        return false;
++    }
++    deviceToken = fields[0] + QLatin1Char('|') + fields[1];
++    return true;
++}
++
++QByteArray fromBase64(const QString& encoded)
++{
++    return QByteArray::fromBase64(encoded.toLatin1());
++}
++}
++
++MidiDeviceList android::devices(bool appReceives)
++{
++    MidiDeviceList result { { NONE_DEVICE_ID, muse::trc("midi", "No device") } };
++    if (!ensureInitialized()) {
++        return result;
++    }
++
++    QJniObject response = QJniObject::callStaticObjectMethod<jstring>(JAVA_BRIDGE, "devices");
++    if (!response.isValid()) {
++        return result;
++    }
++
++    const QStringList rows = response.toString().split('\n', Qt::SkipEmptyParts);
++    for (const QString& row : rows) {
++        const QStringList fields = row.split('\t');
++        if (fields.size() != 4) {
++            continue;
++        }
++        bool inputCountOk = false;
++        bool outputCountOk = false;
++        const int inputCount = fields[1].toInt(&inputCountOk);
++        const int outputCount = fields[2].toInt(&outputCountOk);
++        const bool isMidiServiceDevice = fields[0].startsWith(QStringLiteral("m|"));
++        const bool isBluetoothDevice = fields[0].startsWith(QStringLiteral("b|"));
++        if ((!isMidiServiceDevice && !isBluetoothDevice) || !inputCountOk || !outputCountOk) {
++            continue;
++        }
++        const int portCount = appReceives ? outputCount : inputCount;
++        const QString name = QString::fromUtf8(fromBase64(fields[3]));
++        for (int port = 0; port < portCount; ++port) {
++            const QString direction = appReceives ? QStringLiteral("Input") : QStringLiteral("Output");
++            const QString label = name + (isBluetoothDevice ? QStringLiteral(" (Bluetooth LE)") : QString())
++                                  + QStringLiteral(" — ") + direction + QStringLiteral(" ") + QString::number(port + 1);
++            result.push_back({ (fields[0] + QLatin1Char('|') + QString::number(port)).toStdString(), label.toStdString() });
++        }
++    }
++    result.push_back({ "scan-bluetooth", muse::trc("midi", "Scan for Bluetooth MIDI devices") });
++    return result;
++}
++
++bool android::scanBluetooth()
++{
++    if (!ensureInitialized()) {
++        return false;
++    }
++    return QJniObject::callStaticMethod<jboolean>(JAVA_BRIDGE, "scanBluetooth");
++}
++
++bool android::open(const MidiDeviceID& id, bool appReceives)
++{
++    QString deviceToken;
++    int port = -1;
++    if (!ensureInitialized() || !splitId(id, deviceToken, port)) {
++        return false;
++    }
++    return QJniObject::callStaticMethod<jboolean>(JAVA_BRIDGE, "open", "(Ljava/lang/String;IZ)Z",
++                                                  QJniObject::fromString(deviceToken).object<jstring>(), port, appReceives);
++}
++
++bool android::isOpen(bool appReceives)
++{
++    return ensureInitialized() && QJniObject::callStaticMethod<jboolean>(JAVA_BRIDGE, "isOpen", "(Z)Z", appReceives);
++}
++
++void android::close(bool appReceives)
++{
++    if (ensureInitialized()) {
++        QJniObject::callStaticMethod<void>(JAVA_BRIDGE, "close", "(Z)V", appReceives);
++    }
++}
++
++bool android::poll(std::vector<uint8_t>& bytes)
++{
++    if (!ensureInitialized()) {
++        return false;
++    }
++    QJniObject response = QJniObject::callStaticObjectMethod<jstring>(JAVA_BRIDGE, "poll");
++    if (!response.isValid()) {
++        return false;
++    }
++    const QByteArray data = fromBase64(response.toString());
++    if (data.isEmpty()) {
++        return false;
++    }
++    bytes.assign(reinterpret_cast<const uint8_t*>(data.constData()),
++                 reinterpret_cast<const uint8_t*>(data.constData()) + data.size());
++    return true;
++}
++
++bool android::send(const uint8_t* bytes, size_t size)
++{
++    if (!bytes || size == 0 || !ensureInitialized()) {
++        return false;
++    }
++    const QByteArray data(reinterpret_cast<const char*>(bytes), static_cast<qsizetype>(size));
++    return QJniObject::callStaticMethod<jboolean>(JAVA_BRIDGE, "send", "(Ljava/lang/String;)Z",
++                                                  QJniObject::fromString(QString::fromLatin1(data.toBase64())).object<jstring>());
++}
+diff --git a/framework/midi/internal/platform/android/androidmidibridge.h b/framework/midi/internal/platform/android/androidmidibridge.h
+new file mode 100644
+index 000000000..8fc0ea3ac
+--- /dev/null
++++ b/framework/midi/internal/platform/android/androidmidibridge.h
+@@ -0,0 +1,17 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ */
++#pragma once
++
++#include "miditypes.h"
++
++namespace muse::midi::android {
++MidiDeviceList devices(bool appReceives);
++bool scanBluetooth();
++bool open(const MidiDeviceID& id, bool appReceives);
++bool isOpen(bool appReceives);
++void close(bool appReceives);
++bool poll(std::vector<uint8_t>& bytes);
++bool send(const uint8_t* bytes, size_t size);
++}
+diff --git a/framework/midi/internal/platform/android/androidmidiinport.cpp b/framework/midi/internal/platform/android/androidmidiinport.cpp
+new file mode 100644
+index 000000000..b42dfd7fd
+--- /dev/null
++++ b/framework/midi/internal/platform/android/androidmidiinport.cpp
+@@ -0,0 +1,244 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ */
++#include "androidmidiinport.h"
++
++#include <algorithm>
++#include <chrono>
++#include <thread>
++
++#include "androidmidibridge.h"
++#include "midierrors.h"
++#include "log.h"
++
++using namespace muse;
++using namespace muse::midi;
++
++AndroidMidiInPort::~AndroidMidiInPort()
++{
++    deinit();
++}
++
++void AndroidMidiInPort::init()
++{
++    if (m_running.exchange(true)) {
++        return;
++    }
++
++    m_devicesListener.startWithCallback([this]() { return availableDevices(); });
++    m_devicesListener.devicesChanged().onNotify(this, [this]() {
++        const MidiDeviceID connected = deviceID();
++        if (!connected.empty() && connected != NONE_DEVICE_ID) {
++            const MidiDeviceList devices = availableDevices();
++            const bool exists = std::any_of(devices.begin(), devices.end(), [&connected](const MidiDevice& device) {
++                return device.id == connected;
++            });
++            if (!exists) {
++                disconnect();
++            }
++        }
++        m_availableDevicesChanged.notify();
++    });
++    m_thread = std::thread(&AndroidMidiInPort::processInput, this);
++}
++
++void AndroidMidiInPort::deinit()
++{
++    disconnect();
++    if (m_running.exchange(false) && m_thread.joinable()) {
++        m_thread.join();
++    }
++}
++
++MidiDeviceList AndroidMidiInPort::availableDevices() const
++{
++    return android::devices(true);
++}
++
++async::Notification AndroidMidiInPort::availableDevicesChanged() const
++{
++    return m_availableDevicesChanged;
++}
++
++Ret AndroidMidiInPort::connect(const MidiDeviceID& deviceID)
++{
++    if (deviceID == "scan-bluetooth") {
++        return android::scanBluetooth() ? Ret(true) : make_ret(Err::MidiFailedConnect, "Bluetooth MIDI scan could not start");
++    }
++    if (deviceID.empty() || deviceID == NONE_DEVICE_ID) {
++        disconnect();
++        return Ret(true);
++    }
++
++    const MidiDeviceList devices = availableDevices();
++    const auto found = std::find_if(devices.begin(), devices.end(), [&deviceID](const MidiDevice& device) {
++        return device.id == deviceID;
++    });
++    if (found == devices.end()) {
++        return make_ret(Err::MidiFailedConnect, "Android MIDI input device not found: " + deviceID);
++    }
++
++    android::close(true);
++    if (!android::open(deviceID, true)) {
++        return make_ret(Err::MidiFailedConnect, "Android MIDI input open request failed: " + deviceID);
++    }
++    {
++        std::lock_guard lock(m_mutex);
++        m_deviceID = deviceID;
++        m_pendingMessage.clear();
++        m_sysex.clear();
++        m_runningStatus = 0;
++    }
++    m_deviceChanged.notify();
++    return Ret(true);
++}
++
++void AndroidMidiInPort::disconnect()
++{
++    bool hadDevice = false;
++    {
++        std::lock_guard lock(m_mutex);
++        hadDevice = !m_deviceID.empty();
++        m_deviceID.clear();
++        m_pendingMessage.clear();
++        m_sysex.clear();
++        m_runningStatus = 0;
++    }
++    android::close(true);
++    if (hadDevice) {
++        m_deviceChanged.notify();
++    }
++}
++
++bool AndroidMidiInPort::isConnected() const
++{
++    std::lock_guard lock(m_mutex);
++    return !m_deviceID.empty() && m_deviceID != NONE_DEVICE_ID;
++}
++
++MidiDeviceID AndroidMidiInPort::deviceID() const
++{
++    std::lock_guard lock(m_mutex);
++    return m_deviceID;
++}
++
++async::Notification AndroidMidiInPort::deviceChanged() const
++{
++    return m_deviceChanged;
++}
++
++async::Channel<tick_t, Event> AndroidMidiInPort::eventReceived() const
++{
++    return m_eventReceived;
++}
++
++void AndroidMidiInPort::processInput()
++{
++    while (m_running.load()) {
++        if (!isConnected()) {
++            std::this_thread::sleep_for(std::chrono::milliseconds(100));
++            continue;
++        }
++        if (!android::isOpen(true)) {
++            disconnect();
++            continue;
++        }
++        std::vector<uint8_t> bytes;
++        if (android::poll(bytes)) {
++            emitMidiBytes(bytes);
++        } else {
++            std::this_thread::sleep_for(std::chrono::milliseconds(3));
++        }
++    }
++}
++
++void AndroidMidiInPort::emitMidiBytes(const std::vector<uint8_t>& bytes)
++{
++    std::lock_guard lock(m_mutex);
++    const auto tickNow = []() {
++        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count();
++        return static_cast<tick_t>(ms);
++    };
++
++    for (const uint8_t byte : bytes) {
 +        if (byte >= 0xF8) { // MIDI real-time messages may interleave with any message, including SysEx.
 +            const uint32_t word = (static_cast<uint32_t>(Event::MessageType::SystemRealTime) << 28)
 +                                  | (static_cast<uint32_t>(byte) << 16);
@@ -133,15 +800,10 @@ index ba8c5b073..b42dfd7fd 100644
 +            continue;
 +        }
 +
-         if (!m_sysex.empty()) {
--            m_sysex.push_back(byte);
--            if (byte == 0xF7) {
--                for (const Event& event : Event::fromMidi10SysExBytes(m_sysex.data(), m_sysex.size())) {
--                    m_eventReceived.send(tickNow(), event);
--                }
++        if (!m_sysex.empty()) {
 +            if (byte & 0x80 && byte != 0xF7) {
 +                // A new status before SysEx termination invalidates the partial SysEx.
-                 m_sysex.clear();
++                m_sysex.clear();
 +            } else {
 +                m_sysex.push_back(byte);
 +                if (byte == 0xF7) {
@@ -151,24 +813,422 @@ index ba8c5b073..b42dfd7fd 100644
 +                    m_sysex.clear();
 +                }
 +                continue;
-             }
--            continue;
-         }
++            }
++        }
++
++        if (byte == 0xF0) {
++            m_sysex = { byte };
++            m_pendingMessage.clear();
++            m_runningStatus = 0;
++            continue;
++        }
++        if (byte & 0x80) {
++            m_pendingMessage.clear();
++            if (byte < 0xF0) {
++                m_runningStatus = byte;
++                m_pendingMessage.push_back(byte);
++            } else {
++                m_runningStatus = 0;
++                if (byte == 0xF1 || byte == 0xF2 || byte == 0xF3 || byte == 0xF6) {
++                    m_pendingMessage.push_back(byte);
++                } else {
++                    continue;
++                }
++            }
++        } else if (m_pendingMessage.empty() && m_runningStatus != 0) {
++            m_pendingMessage.push_back(m_runningStatus);
++            m_pendingMessage.push_back(byte);
++        } else if (!m_pendingMessage.empty()) {
++            m_pendingMessage.push_back(byte);
++        } else {
++            continue;
++        }
++
++        if (m_pendingMessage.empty()) {
++            continue;
++        }
++        const uint8_t status = m_pendingMessage.front();
++        size_t expected = 0;
++        if (status >= 0xF0) {
++            expected = status == 0xF2 ? 3 : (status == 0xF6 ? 1 : 2);
++        } else {
++            expected = ((status & 0xF0) == 0xC0 || (status & 0xF0) == 0xD0) ? 2 : 3;
++        }
++        if (m_pendingMessage.size() == expected) {
++            Event event;
++            if (status >= 0xF0) {
++                const uint32_t word = (static_cast<uint32_t>(Event::MessageType::SystemRealTime) << 28)
++                                      | (static_cast<uint32_t>(status) << 16)
++                                      | (m_pendingMessage.size() > 1 ? static_cast<uint32_t>(m_pendingMessage[1]) << 8 : 0)
++                                      | (m_pendingMessage.size() > 2 ? m_pendingMessage[2] : 0);
++                event = Event({ word, 0, 0, 0 });
++            } else {
++                event = Event::fromMidi10Bytes(m_pendingMessage.data(), m_pendingMessage.size()).toMIDI20();
++            }
++            if (event) {
++                m_eventReceived.send(tickNow(), event);
++            }
++            m_pendingMessage.clear();
++        }
++    }
++}
+diff --git a/framework/midi/internal/platform/android/androidmidiinport.h b/framework/midi/internal/platform/android/androidmidiinport.h
+new file mode 100644
+index 000000000..2687d97cc
+--- /dev/null
++++ b/framework/midi/internal/platform/android/androidmidiinport.h
+@@ -0,0 +1,48 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ */
++#pragma once
++
++#include <atomic>
++#include <mutex>
++#include <thread>
++
++#include "async/asyncable.h"
++#include "imidiinport.h"
++#include "../../midideviceslistener.h"
++
++namespace muse::midi {
++class AndroidMidiInPort : public IMidiInPort, public async::Asyncable
++{
++public:
++    ~AndroidMidiInPort() override;
++    void init();
++    void deinit();
++
++    MidiDeviceList availableDevices() const override;
++    async::Notification availableDevicesChanged() const override;
++    Ret connect(const MidiDeviceID& deviceID) override;
++    void disconnect() override;
++    bool isConnected() const override;
++    MidiDeviceID deviceID() const override;
++    async::Notification deviceChanged() const override;
++    async::Channel<tick_t, Event> eventReceived() const override;
++
++private:
++    void processInput();
++    void emitMidiBytes(const std::vector<uint8_t>& bytes);
++
++    mutable std::mutex m_mutex;
++    MidiDeviceID m_deviceID;
++    MidiDevicesListener m_devicesListener;
++    async::Notification m_availableDevicesChanged;
++    async::Notification m_deviceChanged;
++    async::Channel<tick_t, Event> m_eventReceived;
++    std::atomic_bool m_running { false };
++    std::thread m_thread;
++    uint8_t m_runningStatus = 0;
++    std::vector<uint8_t> m_pendingMessage;
++    std::vector<uint8_t> m_sysex;
++};
++}
+diff --git a/framework/midi/internal/platform/android/androidmidioutport.cpp b/framework/midi/internal/platform/android/androidmidioutport.cpp
+new file mode 100644
+index 000000000..45894e76a
+--- /dev/null
++++ b/framework/midi/internal/platform/android/androidmidioutport.cpp
+@@ -0,0 +1,196 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ */
++#include "androidmidioutport.h"
++
++#include <algorithm>
++
++#include "androidmidibridge.h"
++#include "midierrors.h"
++
++using namespace muse;
++using namespace muse::midi;
++
++AndroidMidiOutPort::~AndroidMidiOutPort()
++{
++    deinit();
++}
++
++void AndroidMidiOutPort::init()
++{
++    m_devicesListener.startWithCallback([this]() { return availableDevices(); });
++    m_devicesListener.devicesChanged().onNotify(this, [this]() {
++        const MidiDeviceID connected = deviceID();
++        if (!connected.empty() && connected != NONE_DEVICE_ID) {
++            const MidiDeviceList devices = availableDevices();
++            const bool exists = std::any_of(devices.begin(), devices.end(), [&connected](const MidiDevice& device) {
++                return device.id == connected;
++            });
++            if (!exists) {
++                disconnect();
++            }
++        }
++        m_availableDevicesChanged.notify();
++    });
++}
++
++void AndroidMidiOutPort::deinit()
++{
++    disconnect();
++}
++
++MidiDeviceList AndroidMidiOutPort::availableDevices() const
++{
++    return android::devices(false);
++}
++
++async::Notification AndroidMidiOutPort::availableDevicesChanged() const
++{
++    return m_availableDevicesChanged;
++}
++
++Ret AndroidMidiOutPort::connect(const MidiDeviceID& deviceID)
++{
++    if (deviceID == "scan-bluetooth") {
++        return android::scanBluetooth() ? Ret(true) : make_ret(Err::MidiFailedConnect, "Bluetooth MIDI scan could not start");
++    }
++    if (deviceID.empty() || deviceID == NONE_DEVICE_ID) {
++        disconnect();
++        return Ret(true);
++    }
++
++    const MidiDeviceList devices = availableDevices();
++    const auto found = std::find_if(devices.begin(), devices.end(), [&deviceID](const MidiDevice& device) {
++        return device.id == deviceID;
++    });
++    if (found == devices.end()) {
++        return make_ret(Err::MidiFailedConnect, "Android MIDI output device not found: " + deviceID);
++    }
++
++    android::close(false);
++    if (!android::open(deviceID, false)) {
++        return make_ret(Err::MidiFailedConnect, "Android MIDI output open request failed: " + deviceID);
++    }
++    {
++        std::lock_guard lock(m_mutex);
++        m_deviceID = deviceID;
++    }
++    m_deviceChanged.notify();
++    return Ret(true);
++}
++
++void AndroidMidiOutPort::disconnect()
++{
++    bool hadDevice = false;
++    {
++        std::lock_guard lock(m_mutex);
++        hadDevice = !m_deviceID.empty();
++        m_deviceID.clear();
++    }
++    android::close(false);
++    if (hadDevice) {
++        m_deviceChanged.notify();
++    }
++}
++
++bool AndroidMidiOutPort::isConnected() const
++{
++    std::lock_guard lock(m_mutex);
++    return !m_deviceID.empty() && m_deviceID != NONE_DEVICE_ID;
++}
++
++MidiDeviceID AndroidMidiOutPort::deviceID() const
++{
++    std::lock_guard lock(m_mutex);
++    return m_deviceID;
++}
++
++async::Notification AndroidMidiOutPort::deviceChanged() const
++{
++    return m_deviceChanged;
++}
++
++bool AndroidMidiOutPort::supportsMIDI20Output() const
++{
++    return false;
++}
++
++Ret AndroidMidiOutPort::sendEvent(const Event& event)
++{
++    if (!isConnected()) {
++        return make_ret(Err::MidiNotConnected);
++    }
++    if (event.messageType() == Event::MessageType::ChannelVoice10
++        || event.messageType() == Event::MessageType::ChannelVoice20) {
++        const std::vector<Event> midi10Events = event.toMIDI10();
++        if (midi10Events.empty()) {
++            return make_ret(Err::MidiSendError);
++        }
++        for (const Event& midi10Event : midi10Events) {
++            uint8_t bytes[3] = {};
++            const size_t count = midi10Event.toMidi10Bytes(bytes);
++            if (count == 0) {
++                return make_ret(Err::MidiSendError);
++            }
++            if (!android::send(bytes, count)) {
++                disconnect();
++                return make_ret(Err::MidiSendError);
++            }
++        }
++        return Ret(true);
++    }
++
++    if (event.messageType() == Event::MessageType::SystemRealTime) {
++        const uint8_t status = event.status();
++        size_t count = 1;
++        if (status == 0xF1 || status == 0xF3) {
++            count = 2;
++        } else if (status == 0xF2) {
++            count = 3;
++        } else if (status < 0xF8 && status != 0xF6) {
++            return make_ret(Err::MidiSendError);
++        }
++        const uint32_t word = event.midi20Words()[0];
++        const uint8_t bytes[3] = {
++            status,
++            static_cast<uint8_t>((word >> 8) & 0x7F),
++            static_cast<uint8_t>(word & 0x7F)
++        };
++        if (!android::send(bytes, count)) {
++            disconnect();
++            return make_ret(Err::MidiSendError);
++        }
++        return Ret(true);
++    }
++
++    if (event.messageType() == Event::MessageType::SystemExclusiveData) {
++        const uint32_t* words = event.midi20Words();
++        const uint8_t status = (words[0] >> 20) & 0x0F;
++        const size_t count = (words[0] >> 16) & 0x0F;
++        if (status > 3 || count > 6) {
++            return make_ret(Err::MidiSendError);
++        }
++
++        std::vector<uint8_t> bytes;
++        bytes.reserve(count + (status == 0 || status == 1 ? 1 : 0) + (status == 0 || status == 3 ? 1 : 0));
++        if (status == 0 || status == 1) {
++            bytes.push_back(0xF0);
++        }
++        const uint32_t payload[2] = { words[0], words[1] };
++        for (size_t i = 0; i < count; ++i) {
++            const size_t byteIndex = i + 2;
++            bytes.push_back(static_cast<uint8_t>(payload[byteIndex / 4] >> (24 - (byteIndex % 4) * 8)));
++        }
++        if (status == 0 || status == 3) {
++            bytes.push_back(0xF7);
++        }
++        if (!android::send(bytes.data(), bytes.size())) {
++            disconnect();
++            return make_ret(Err::MidiSendError);
++        }
++        return Ret(true);
++    }
++
++    return make_ret(Err::MidiSendError);
++}
+diff --git a/framework/midi/internal/platform/android/androidmidioutport.h b/framework/midi/internal/platform/android/androidmidioutport.h
+new file mode 100644
+index 000000000..97197d1b8
+--- /dev/null
++++ b/framework/midi/internal/platform/android/androidmidioutport.h
+@@ -0,0 +1,38 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-Studio-CLA-applies
++ */
++#pragma once
++
++#include <mutex>
++
++#include "async/asyncable.h"
++#include "imidioutport.h"
++#include "../../midideviceslistener.h"
++
++namespace muse::midi {
++class AndroidMidiOutPort : public IMidiOutPort, public async::Asyncable
++{
++public:
++    ~AndroidMidiOutPort() override;
++    void init();
++    void deinit();
++
++    MidiDeviceList availableDevices() const override;
++    async::Notification availableDevicesChanged() const override;
++    Ret connect(const MidiDeviceID& deviceID) override;
++    void disconnect() override;
++    bool isConnected() const override;
++    MidiDeviceID deviceID() const override;
++    async::Notification deviceChanged() const override;
++    bool supportsMIDI20Output() const override;
++    Ret sendEvent(const Event& event) override;
++
++private:
++    mutable std::mutex m_mutex;
++    MidiDeviceID m_deviceID;
++    MidiDevicesListener m_devicesListener;
++    async::Notification m_availableDevicesChanged;
++    async::Notification m_deviceChanged;
++};
++}
+diff --git a/framework/midi/midimodule.cpp b/framework/midi/midimodule.cpp
+index 545de20ba..b1e3fc76d 100644
+--- a/framework/midi/midimodule.cpp
++++ b/framework/midi/midimodule.cpp
+@@ -24,7 +24,10 @@
  
-         if (byte == 0xF0) {
-@@ -180,12 +192,6 @@ void AndroidMidiInPort::emitMidiBytes(const std::vector<uint8_t>& bytes)
-             m_runningStatus = 0;
-             continue;
-         }
--        if (byte >= 0xF8) { // MIDI real-time messages may interleave with other messages.
--            const uint32_t word = (static_cast<uint32_t>(Event::MessageType::SystemRealTime) << 28)
--                                  | (static_cast<uint32_t>(byte) << 16);
--            m_eventReceived.send(tickNow(), Event({ word, 0, 0, 0 }));
--            continue;
--        }
-         if (byte & 0x80) {
-             m_pendingMessage.clear();
-             if (byte < 0xF0) {
+ #include "internal/midiconfiguration.h"
+ 
+-#if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
++#if defined(Q_OS_ANDROID) || defined(__ANDROID__)
++#include "internal/platform/android/androidmidioutport.h"
++#include "internal/platform/android/androidmidiinport.h"
++#elif defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+ #include "internal/platform/lin/alsamidioutport.h"
+ #include "internal/platform/lin/alsamidiinport.h"
+ #elif defined(Q_OS_WIN)
+@@ -49,7 +52,10 @@ void MidiModule::registerExports()
+ {
+     m_configuration = std::make_shared<MidiConfiguration>();
+ 
+-    #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
++    #if defined(Q_OS_ANDROID) || defined(__ANDROID__)
++    m_midiOutPort = std::make_shared<AndroidMidiOutPort>();
++    m_midiInPort = std::make_shared<AndroidMidiInPort>();
++    #elif defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+     m_midiOutPort = std::make_shared<AlsaMidiOutPort>();
+     m_midiInPort = std::make_shared<AlsaMidiInPort>();
+     #elif defined(Q_OS_WIN)
+diff --git a/framework/midi/midimodule.h b/framework/midi/midimodule.h
+index fd8571915..a4a19eef7 100644
+--- a/framework/midi/midimodule.h
++++ b/framework/midi/midimodule.h
+@@ -28,7 +28,10 @@
+ 
+ namespace muse::midi {
+ class MidiConfiguration;
+-#if defined(Q_OS_LINUX)
++#if defined(Q_OS_ANDROID) || defined(__ANDROID__)
++class AndroidMidiOutPort;
++class AndroidMidiInPort;
++#elif defined(Q_OS_LINUX)
+ class AlsaMidiOutPort;
+ class AlsaMidiInPort;
+ #elif defined(Q_OS_FREEBSD)
+@@ -56,7 +59,11 @@ public:
+ private:
+     std::shared_ptr<MidiConfiguration> m_configuration;
+ 
+-    #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
++    #if defined(Q_OS_ANDROID) || defined(__ANDROID__)
++    std::shared_ptr<AndroidMidiOutPort> m_midiOutPort;
++    std::shared_ptr<AndroidMidiInPort> m_midiInPort;
++
++    #elif defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
+     std::shared_ptr<AlsaMidiOutPort> m_midiOutPort;
+     std::shared_ptr<AlsaMidiInPort> m_midiInPort;
+ 
 diff --git a/framework/ui/uimodule.cpp b/framework/ui/uimodule.cpp
 index d8ba628ae..cdf6bbfd5 100644
 --- a/framework/ui/uimodule.cpp
