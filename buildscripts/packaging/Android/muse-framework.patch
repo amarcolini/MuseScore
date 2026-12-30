@@ -435,7 +435,7 @@ index cb83ee0b5..c7dc93b9a 100644
          RetVal<io::paths_t> soundFonts = fileSystem()->scanFiles(dir, filters);
          if (!soundFonts.ret) {
 diff --git a/framework/dockwindow/internal/dockbase.cpp b/framework/dockwindow/internal/dockbase.cpp
-index c7f20158e..ac8cf2e56 100644
+index c7f20158e..d68e56d1c 100644
 --- a/framework/dockwindow/internal/dockbase.cpp
 +++ b/framework/dockwindow/internal/dockbase.cpp
 @@ -23,6 +23,7 @@
@@ -446,44 +446,91 @@ index c7f20158e..ac8cf2e56 100644
  #include <QTimer>
  
  #include "log.h"
-@@ -869,7 +870,12 @@ void DockBase::setUpFrameConnections()
+@@ -676,18 +677,12 @@ void DockBase::componentComplete()
+     connect(dockWidgetItem, &QQuickItem::widthChanged, this, [this]() {
+         if (m_dockWidget) {
+             setWidth(m_dockWidget->width());
+-            if (inited()) {
+-                applySizeConstraints();
+-            }
+         }
+     });
+ 
+     connect(dockWidgetItem, &QQuickItem::heightChanged, this, [this]() {
+         if (m_dockWidget) {
+             setHeight(m_dockWidget->height());
+-            if (inited()) {
+-                applySizeConstraints();
+-            }
+         }
+     });
+ 
+@@ -841,14 +836,12 @@ void DockBase::setUpFrameConnections()
+         return;
+     }
+ 
+-    auto floatingChangedConnection = std::make_shared<QMetaObject::Connection>();
+     auto widgetChangedConnection = std::make_shared<QMetaObject::Connection>();
+ 
+     connect(dockWidgetItem, &QQuickItem::parentChanged, this,
+-            [this, floatingChangedConnection, widgetChangedConnection]()
++            [this, widgetChangedConnection]()
+     {
+-        if (floatingChangedConnection) {
+-            disconnect(*floatingChangedConnection);
++        if (m_floating) {
+             doSetFloating(false);
+         }
+ 
+@@ -869,7 +862,12 @@ void DockBase::setUpFrameConnections()
          //! NOTE: window will be available later
          //! So it is important to apply size constraints
          //! and emit floatingChanged() after that
 -        QTimer::singleShot(0, this, [this]() {
 +        QPointer<QQuickItem> guardedDockWidgetItem(dockWidgetItem);
 +        QTimer::singleShot(0, this, [this, guardedDockWidgetItem]() {
-+            if (!guardedDockWidgetItem || !m_dockWidget) {
++            if (!guardedDockWidgetItem || !m_dockWidget || !m_inited) {
 +                return;
 +            }
 +
              updateFloatingStatus();
  
              if (m_floating) {
-@@ -880,8 +886,21 @@ void DockBase::setUpFrameConnections()
+@@ -879,9 +877,6 @@ void DockBase::setUpFrameConnections()
+ 
          KDDockWidgets::QtQuick::Group* groupView = groupViewFor(group);
          if (groupView) {
-             *floatingChangedConnection = connect(groupView, &QQuickItem::parentChanged,
+-            *floatingChangedConnection = connect(groupView, &QQuickItem::parentChanged,
 -                                                 this, &DockBase::onIsInMainWindowChanged,
 -                                                 Qt::UniqueConnection);
-+                                                 this, [this, dockWidgetItem]() {
-+                // Reparenting a dock is part of a multi-step layout operation. Applying size
-+                // constraints from parentChanged can resize a group while its old layout is
-+                // being detached (for example when floating a palette or switching pages).
-+                // Defer until KDDockWidgets has finished that operation and guard against the
-+                // dock item being destroyed in the meantime.
-+                QPointer<QQuickItem> guardedDockWidgetItem(dockWidgetItem);
-+                QTimer::singleShot(0, this, [this, guardedDockWidgetItem]() {
-+                    if (!guardedDockWidgetItem || !m_dockWidget) {
-+                        return;
-+                    }
-+
-+                    onIsInMainWindowChanged();
-+                });
-+            });
              *widgetChangedConnection = connect(groupView, &KDDockWidgets::QtQuick::Group::currentDockWidgetChanged,
                                                 this, &DockBase::frameCurrentWidgetChanged,
                                                 Qt::UniqueConnection);
+@@ -903,12 +898,6 @@ void DockBase::updateFloatingStatus()
+     doSetFloating(floating);
+ }
+ 
+-void DockBase::onIsInMainWindowChanged()
+-{
+-    updateFloatingStatus();
+-    applySizeConstraints();
+-}
+-
+ void DockBase::doSetFloating(bool floating)
+ {
+     if (m_floating == floating) {
+diff --git a/framework/dockwindow/internal/dockbase.h b/framework/dockwindow/internal/dockbase.h
+index 6e14392dd..9a704ee62 100644
+--- a/framework/dockwindow/internal/dockbase.h
++++ b/framework/dockwindow/internal/dockbase.h
+@@ -205,7 +205,6 @@ protected slots:
+ 
+ private slots:
+     void updateFloatingStatus();
+-    void onIsInMainWindowChanged();
+ 
+ private:
+     void setUpFrameConnections();
 diff --git a/framework/global/internal/globalconfiguration.cpp b/framework/global/internal/globalconfiguration.cpp
 index 57560436e..c4f70cb3b 100644
 --- a/framework/global/internal/globalconfiguration.cpp
