@@ -2,6 +2,7 @@
 
 set_target_properties(MuseScoreStudio PROPERTIES
     QT_ANDROID_APP_NAME "MuseScore Studio"
+    QT_ANDROID_APP_ICON "@mipmap/ic_launcher"
     QT_ANDROID_PACKAGE_NAME "org.musescore.studio.experimental"
     QT_ANDROID_VERSION_NAME "${MUSE_APP_VERSION}"
     QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}"
