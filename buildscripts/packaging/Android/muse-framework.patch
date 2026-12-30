@@ -1,5 +1,5 @@
 diff --git a/buildscripts/cmake/GetPlatformInfo.cmake b/buildscripts/cmake/GetPlatformInfo.cmake
-index 8c51c7b..f2b9388 100644
+index 8c51c7b35..f2b9388d4 100644
 --- a/buildscripts/cmake/GetPlatformInfo.cmake
 +++ b/buildscripts/cmake/GetPlatformInfo.cmake
 @@ -24,6 +24,8 @@ endif()
@@ -12,7 +12,7 @@ index 8c51c7b..f2b9388 100644
      set(OS_IS_WIN 1)
  elseif(${CMAKE_HOST_SYSTEM_NAME} MATCHES "Linux")
 diff --git a/framework/accessibility/internal/accessibilitycontroller.cpp b/framework/accessibility/internal/accessibilitycontroller.cpp
-index c4be47c..833b93f 100644
+index c4be47c64..833b93fc8 100644
 --- a/framework/accessibility/internal/accessibilitycontroller.cpp
 +++ b/framework/accessibility/internal/accessibilitycontroller.cpp
 @@ -26,7 +26,7 @@
@@ -43,7 +43,7 @@ index c4be47c..833b93f 100644
      //! (see AccessibleWindowInterface::resolveWindowRoot), so the window it belongs to shows them
      for (QWindow* w = window; w; w = w->transientParent()) {
 diff --git a/framework/accessibility/internal/accessiblewindowinterface.cpp b/framework/accessibility/internal/accessiblewindowinterface.cpp
-index 0da719a..31fca45 100644
+index 0da719a27..31fca45dd 100644
 --- a/framework/accessibility/internal/accessiblewindowinterface.cpp
 +++ b/framework/accessibility/internal/accessiblewindowinterface.cpp
 @@ -59,7 +59,7 @@ AccessibleObject* AccessibleWindowInterface::resolveWindowRoot() const
@@ -55,75 +55,6 @@ index 0da719a..31fca45 100644
      // On Linux do not walk transientParent to prevent Orca frow re-interperting
      // the whole window tree, that results in VO delay.
      return appRoot->windowRoot(m_window);
-diff --git a/framework/global/internal/globalconfiguration.cpp b/framework/global/internal/globalconfiguration.cpp
-index 5756043..c4f70cb 100644
---- a/framework/global/internal/globalconfiguration.cpp
-+++ b/framework/global/internal/globalconfiguration.cpp
-@@ -45,7 +45,11 @@ static const QString INSTALL_ROOT_TOKEN("${INSTALL_ROOT}");
- 
- static QString appInstallRoot()
- {
-+#ifdef Q_OS_ANDROID
-+    return QStringLiteral(":/studio");
-+#else
-     return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/..");
-+#endif
- }
- 
- void GlobalConfiguration::init()
-@@ -80,6 +84,8 @@ QString GlobalConfiguration::resolveAppDataPath() const
- #elif defined(Q_OS_MAC)
-     QDir dir(QCoreApplication::applicationDirPath() + QString("/../Resources"));
-     return dir.absolutePath() + "/";
-+#elif defined(Q_OS_ANDROID)
-+    return appInstallRoot() + "/";
- #elif defined(Q_OS_WASM)
-     return "/files/share";
- #else
-diff --git a/framework/ui/uimodule.cpp b/framework/ui/uimodule.cpp
-index d8ba628..cdf6bbf 100644
---- a/framework/ui/uimodule.cpp
-+++ b/framework/ui/uimodule.cpp
-@@ -47,7 +47,7 @@
- #elif defined(Q_OS_WIN)
- #include "internal/platform/windows/windowsplatformtheme.h"
- #include "internal/platform/windows/winwindowscontroller.h"
--#elif defined(Q_OS_LINUX)
-+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
- #include "internal/platform/linux/linuxplatformtheme.h"
- #include "internal/windowscontroller.h"
- #else
-@@ -82,7 +82,7 @@ void UiModule::registerExports()
-     m_platformTheme = std::make_shared<MacOSPlatformTheme>();
-     #elif defined(Q_OS_WIN)
-     m_platformTheme = std::make_shared<WindowsPlatformTheme>();
--    #elif defined(Q_OS_LINUX)
-+    #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-     m_platformTheme = std::make_shared<LinuxPlatformTheme>();
-     #else
-     m_platformTheme = std::make_shared<StubPlatformTheme>();
-diff --git a/framework/ui/uimodule.h b/framework/ui/uimodule.h
-index 748d322..44ac3c7 100644
---- a/framework/ui/uimodule.h
-+++ b/framework/ui/uimodule.h
-@@ -38,7 +38,7 @@ class WidgetStyle;
- class MacOSPlatformTheme;
- #elif defined(Q_OS_WIN)
- class WindowsPlatformTheme;
--#elif defined(Q_OS_LINUX)
-+#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
- class LinuxPlatformTheme;
- #else
- class StubPlatformTheme;
-@@ -68,7 +68,7 @@ private:
-     std::shared_ptr<MacOSPlatformTheme> m_platformTheme;
-     #elif defined(Q_OS_WIN)
-     std::shared_ptr<WindowsPlatformTheme> m_platformTheme;
--    #elif defined(Q_OS_LINUX)
-+    #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
-     std::shared_ptr<LinuxPlatformTheme> m_platformTheme;
-     #else
-     std::shared_ptr<StubPlatformTheme> m_platformTheme;
 diff --git a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp b/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
 index cb83ee0b5..c7dc93b9a 100644
 --- a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
@@ -162,6 +93,31 @@ index cb83ee0b5..c7dc93b9a 100644
      for (const io::path_t& dir : dirs) {
          RetVal<io::paths_t> soundFonts = fileSystem()->scanFiles(dir, filters);
          if (!soundFonts.ret) {
+diff --git a/framework/global/internal/globalconfiguration.cpp b/framework/global/internal/globalconfiguration.cpp
+index 57560436e..c4f70cb3b 100644
+--- a/framework/global/internal/globalconfiguration.cpp
++++ b/framework/global/internal/globalconfiguration.cpp
+@@ -45,7 +45,11 @@ static const QString INSTALL_ROOT_TOKEN("${INSTALL_ROOT}");
+ 
+ static QString appInstallRoot()
+ {
++#ifdef Q_OS_ANDROID
++    return QStringLiteral(":/studio");
++#else
+     return QDir::cleanPath(QCoreApplication::applicationDirPath() + "/..");
++#endif
+ }
+ 
+ void GlobalConfiguration::init()
+@@ -80,6 +84,8 @@ QString GlobalConfiguration::resolveAppDataPath() const
+ #elif defined(Q_OS_MAC)
+     QDir dir(QCoreApplication::applicationDirPath() + QString("/../Resources"));
+     return dir.absolutePath() + "/";
++#elif defined(Q_OS_ANDROID)
++    return appInstallRoot() + "/";
+ #elif defined(Q_OS_WASM)
+     return "/files/share";
+ #else
 diff --git a/framework/midi/internal/platform/android/androidmidiinport.cpp b/framework/midi/internal/platform/android/androidmidiinport.cpp
 index ba8c5b073..b42dfd7fd 100644
 --- a/framework/midi/internal/platform/android/androidmidiinport.cpp
@@ -213,111 +169,162 @@ index ba8c5b073..b42dfd7fd 100644
          if (byte & 0x80) {
              m_pendingMessage.clear();
              if (byte < 0xF0) {
+diff --git a/framework/ui/uimodule.cpp b/framework/ui/uimodule.cpp
+index d8ba628ae..cdf6bbfd5 100644
+--- a/framework/ui/uimodule.cpp
++++ b/framework/ui/uimodule.cpp
+@@ -47,7 +47,7 @@
+ #elif defined(Q_OS_WIN)
+ #include "internal/platform/windows/windowsplatformtheme.h"
+ #include "internal/platform/windows/winwindowscontroller.h"
+-#elif defined(Q_OS_LINUX)
++#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+ #include "internal/platform/linux/linuxplatformtheme.h"
+ #include "internal/windowscontroller.h"
+ #else
+@@ -82,7 +82,7 @@ void UiModule::registerExports()
+     m_platformTheme = std::make_shared<MacOSPlatformTheme>();
+     #elif defined(Q_OS_WIN)
+     m_platformTheme = std::make_shared<WindowsPlatformTheme>();
+-    #elif defined(Q_OS_LINUX)
++    #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     m_platformTheme = std::make_shared<LinuxPlatformTheme>();
+     #else
+     m_platformTheme = std::make_shared<StubPlatformTheme>();
+diff --git a/framework/ui/uimodule.h b/framework/ui/uimodule.h
+index 748d32272..44ac3c76e 100644
+--- a/framework/ui/uimodule.h
++++ b/framework/ui/uimodule.h
+@@ -38,7 +38,7 @@ class WidgetStyle;
+ class MacOSPlatformTheme;
+ #elif defined(Q_OS_WIN)
+ class WindowsPlatformTheme;
+-#elif defined(Q_OS_LINUX)
++#elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+ class LinuxPlatformTheme;
+ #else
+ class StubPlatformTheme;
+@@ -68,7 +68,7 @@ private:
+     std::shared_ptr<MacOSPlatformTheme> m_platformTheme;
+     #elif defined(Q_OS_WIN)
+     std::shared_ptr<WindowsPlatformTheme> m_platformTheme;
+-    #elif defined(Q_OS_LINUX)
++    #elif defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
+     std::shared_ptr<LinuxPlatformTheme> m_platformTheme;
+     #else
+     std::shared_ptr<StubPlatformTheme> m_platformTheme;
 diff --git a/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt b/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt
-index 935bd0157..f1267b624 100644
+index 935bd0157..9b4f6bcdb 100644
 --- a/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt
 +++ b/framework/uicomponents/qml/Muse/UiComponents/CMakeLists.txt
-@@ -194,6 +194,7 @@ qt_add_qml_module(muse_uicomponents_qml
+@@ -194,7 +194,9 @@ qt_add_qml_module(muse_uicomponents_qml
          internal/PopupContent.qml
          internal/StyledDropdownLoader.qml
          internal/StyledDropdownView.qml
 +        internal/InlineStyledDropdownView.qml
          internal/StyledMenu.qml
++        internal/InlineStyledMenu.qml
          internal/StyledMenuItem.qml
          internal/ValueListHeaderItem.qml
-diff --git a/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml b/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
-index 0bf06b526..aacc9b32d 100644
---- a/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
-+++ b/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
-@@ -64,32 +64,71 @@ Loader {
-         }
-     }
+         internal/ValueListItem.qml
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/StyledMenuLoader.qml b/framework/uicomponents/qml/Muse/UiComponents/StyledMenuLoader.qml
+index 0ca30d3fb..0b97f5a7c 100644
+--- a/framework/uicomponents/qml/Muse/UiComponents/StyledMenuLoader.qml
++++ b/framework/uicomponents/qml/Muse/UiComponents/StyledMenuLoader.qml
+@@ -36,7 +36,7 @@ Loader {
+     signal opened()
+     signal closed(bool force)
  
--    sourceComponent: StyledDropdownView {
--        id: item
-+    sourceComponent: Qt.platform.os === "android" ? androidDropdownComponent : desktopDropdownComponent
+-    property StyledMenu menu: loader.item as StyledMenu
++    property var menu: loader.item
+     property Item menuAnchorItem: null
+     property bool hasSiblingMenus: false
+     property var placementPolicies: PopupView.Default
+@@ -61,7 +61,12 @@ Loader {
  
--        visibleItemsCount: loader.visibleItemsCount
--        currentIndex: loader.currentIndex
--        itemWidth: loader.itemWidth
--        itemHeight: loader.itemHeight
--        fitsContents: loader.fitsContents
+     active: false
+ 
+-    sourceComponent: StyledMenu {
++    sourceComponent: Qt.platform.os === "android" ? inlineMenuComponent : desktopMenuComponent
++
 +    Component {
-+        id: desktopDropdownComponent
- 
--        contentListItem: loader.contentListItem
--        textRole: loader.textRole
--        valueRole: loader.valueRole
-+        StyledDropdownView {
-+            id: item
- 
--        itemColor: loader.itemColor
--        background.color: loader.backgroundColor
-+            visibleItemsCount: loader.visibleItemsCount
-+            currentIndex: loader.currentIndex
-+            itemWidth: loader.itemWidth
-+            itemHeight: loader.itemHeight
-+            fitsContents: loader.fitsContents
- 
--        parentWindow: loader.parentWindow
--        accessibleWindow: loader.Window.window
-+            contentListItem: loader.contentListItem
-+            textRole: loader.textRole
-+            valueRole: loader.valueRole
- 
--        onHandleItem: function(index, value) {
--            item.close()
--            Qt.callLater(loader.handleItem, index, value)
-+            itemColor: loader.itemColor
-+            background.color: loader.backgroundColor
++        id: desktopMenuComponent
 +
-+            parentWindow: loader.parentWindow
-+            accessibleWindow: loader.Window.window
-+
-+            onHandleItem: function(index, value) {
-+                item.close()
-+                Qt.callLater(loader.handleItem, index, value)
-+            }
-+
-+            onClosed: {
-+                Qt.callLater(prv.unload)
-+            }
++        StyledMenu {
+         id: itemMenu
+ 
+         openPolicies: PopupView.NoActivateFocus
+@@ -93,6 +98,45 @@ Loader {
+         onOpened: {
+             focusOnOpenedMenuTimer.start()
          }
++        }
 +    }
 +
 +    Component {
-+        id: androidDropdownComponent
++        id: inlineMenuComponent
 +
-+        InlineStyledDropdownView {
-+            id: item
++        InlineStyledMenu {
++            id: itemMenu
 +
-+            visibleItemsCount: loader.visibleItemsCount
-+            currentIndex: loader.currentIndex
-+            itemWidth: loader.itemWidth
-+            itemHeight: loader.itemHeight
-+            fitsContents: loader.fitsContents
++            openPolicies: PopupView.NoActivateFocus
++            focusPolicies: PopupView.NoFocus
 +
-+            contentListItem: loader.contentListItem
-+            textRole: loader.textRole
-+            valueRole: loader.valueRole
++            accessibleName: loader.accessibleName
++            hasSiblingMenus: loader.hasSiblingMenus
++            placementPolicies: loader.placementPolicies
++            parentWindow: loader.parentWindow ?? loader.Window.window
++            isSearchable: loader.isSearchable
 +
-+            itemColor: loader.itemColor
-+            backgroundColor: loader.backgroundColor
-+            accessibleWindow: loader.Window.window
-+
-+            onHandleItem: function(index, value) {
-+                item.close()
-+                Qt.callLater(loader.handleItem, index, value)
++            onHandleMenuItem: function(itemId) {
++                itemMenu.close()
++                Qt.callLater(loader.handleMenuItem, itemId)
 +            }
++
++            onOpenPrevMenu: {
++                Qt.callLater(loader.openPrevMenu)
++            }
++
++            onOpenNextMenu: {
++                Qt.callLater(loader.openNextMenu)
++            }
++
++            onClosed: function(force) {
++                Qt.callLater(prv.unloadMenu, force)
++            }
++
++            onOpened: {
++                focusOnOpenedMenuTimer.start()
++            }
++        }
+     }
  
--        onClosed: {
--            Qt.callLater(prv.unload)
-+            onIsOpenedChanged: {
-+                if (!item.isOpened) {
-+                    Qt.callLater(prv.unload)
-+                }
-+            }
-         }
+     function open(model, x = -1, y = -1) {
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml b/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
+index 16e24705f..2d18d979a 100644
+--- a/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
++++ b/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
+@@ -44,6 +44,22 @@ PinchArea {
+     signal scrollVertical(real newPos)
+ 
+     onPinchUpdated: function(pinch) {
++        const horizontalScrollRange = root.horizontalScrollbarSize > 0 && root.horizontalScrollbarSize < 1
++                                      ? 1 - root.horizontalScrollbarSize : 0
++        const verticalScrollRange = root.verticalScrollbarSize > 0 && root.verticalScrollbarSize < 1
++                                    ? 1 - root.verticalScrollbarSize : 0
++        if (horizontalScrollRange > 0 && root.width > 0) {
++            const delta = (pinch.previousCenter.x - pinch.center.x)
++                          * root.horizontalScrollbarSize / root.width
++            root.scrollHorizontal(Math.max(0, Math.min(horizontalScrollRange,
++                                                       root.startHorizontalScrollPosition + delta)))
++        }
++        if (verticalScrollRange > 0 && root.height > 0) {
++            const delta = (pinch.previousCenter.y - pinch.center.y)
++                          * root.verticalScrollbarSize / root.height
++            root.scrollVertical(Math.max(0, Math.min(verticalScrollRange,
++                                                     root.startVerticalScrollPosition + delta)))
++        }
+         root.pinchToZoom(pinch.scale / pinch.previousScale, pinch.center)
      }
  
 diff --git a/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledDropdownView.qml b/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledDropdownView.qml
@@ -489,24 +496,761 @@ index 000000000..b3af2562c
 +        onOpened: root.positionCurrentItem()
 +    }
 +}
-diff --git a/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml b/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
-index 16e24705f..2d18d979a 100644
---- a/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
-+++ b/framework/uicomponents/qml/Muse/UiComponents/StyledViewScrollAndZoomArea.qml
-@@ -46,0 +47,16 @@ PinchArea {
-+        const horizontalScrollRange = root.horizontalScrollbarSize > 0 && root.horizontalScrollbarSize < 1
-+                                      ? 1 - root.horizontalScrollbarSize : 0
-+        const verticalScrollRange = root.verticalScrollbarSize > 0 && root.verticalScrollbarSize < 1
-+                                    ? 1 - root.verticalScrollbarSize : 0
-+        if (horizontalScrollRange > 0 && root.width > 0) {
-+            const delta = (pinch.previousCenter.x - pinch.center.x)
-+                          * root.horizontalScrollbarSize / root.width
-+            root.scrollHorizontal(Math.max(0, Math.min(horizontalScrollRange,
-+                                                       root.startHorizontalScrollPosition + delta)))
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledMenu.qml b/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledMenu.qml
+new file mode 100644
+index 000000000..a47680813
+--- /dev/null
++++ b/framework/uicomponents/qml/Muse/UiComponents/internal/InlineStyledMenu.qml
+@@ -0,0 +1,657 @@
++/*
++ * SPDX-License-Identifier: GPL-3.0-only
++ * MuseScore-CLA-applies
++ *
++ * MuseScore Studio
++ * Music Composition & Notation
++ *
++ * Copyright (C) 2021 MuseScore Limited and others
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License version 3 as
++ * published by the Free Software Foundation.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
++ */
++pragma ComponentBehavior: Bound
++
++import QtQuick
++import QtQuick.Controls as Controls
++import QtQuick.Window
++
++import Muse.Ui
++import Muse.UiComponents
++
++Item {
++    id: root
++
++    property var window: root.Window.window
++    property var parentWindow: root.Window.window
++    property var anchorItem: null
++    property var placementPolicies: PopupView.Default
++    property var openPolicies: PopupView.NoActivateFocus
++    property var focusPolicies: PopupView.NoFocus
++    property var navigationParentControl: null
++
++    property bool isSearchable: false
++    property bool isSearching: false
++    property int viewMargins: 4
++    property int padding: 8
++    property int popupPosition: PopupPosition.Bottom
++    property int cascadeAlign: Qt.AlignRight
++    property bool showArrow: false
++
++    readonly property bool isOpened: popup.opened
++    property int contentWidth: desiredWidth
++    property int contentHeight: desiredHeight
++    property int desiredWidth: root.menuMetrics?.itemWidth ?? 0
++    property int desiredHeight: {
++        const searchHeight = root.isSearchable ? searchLoader.height : 0
++        return Math.min(listView.actualHeight + searchHeight, root.window ? root.window.height : Screen.height)
++    }
++
++    property alias model: filteredModel.rawModel
++
++    property int preferredAlign: Qt.AlignRight // Left, HCenter, Right
++    required property bool hasSiblingMenus
++
++    signal handleMenuItem(string itemId)
++    signal openPrevMenu()
++    signal openNextMenu()
++
++    property string accessibleName: ""
++
++    signal loaded()
++    signal opened()
++    signal closed(bool force)
++
++    property bool closeForce: false
++
++    width: 0
++    height: 0
++
++    function open() {
++        positionPopup()
++        popup.open()
++    }
++
++    function close(force = false) {
++        closeForce = force
++        popup.close()
++    }
++
++    function isCascadeMenu() {
++        let item = root.parent
++        while (item) {
++            if (item.objectName && item.objectName.indexOf("_MenuViewContent") !== -1) {
++                return true
++            }
++            item = item.parent
 +        }
-+        if (verticalScrollRange > 0 && root.height > 0) {
-+            const delta = (pinch.previousCenter.y - pinch.center.y)
-+                          * root.verticalScrollbarSize / root.height
-+            root.scrollVertical(Math.max(0, Math.min(verticalScrollRange,
-+                                                     root.startVerticalScrollPosition + delta)))
++        return false
++    }
++
++    function positionPopup() {
++        if (!root.window || !root.parent) {
++            return
 +        }
++
++        const parentTopLeft = root.parent.mapToItem(root.window.contentItem, root.x, root.y)
++        let x = parentTopLeft.x
++        let y = parentTopLeft.y
++
++        if (isCascadeMenu()) {
++            x += root.parent.width
++            y -= root.parent.height + root.viewMargins
++            if (x + popup.width > root.window.width) {
++                x = parentTopLeft.x - popup.width + root.padding * 2
++                root.cascadeAlign = Qt.AlignLeft
++            } else {
++                root.cascadeAlign = Qt.AlignRight
++            }
++        }
++
++        const edgePadding = 16
++        x = Math.max(0, Math.min(x, root.window.width - popup.width))
++        y = Math.max(edgePadding, Math.min(y, root.window.height - popup.height - edgePadding))
++
++        popup.x = x
++        popup.y = y
++    }
++
++    function requestFocus() {
++        if (root.isSearchable) {
++            searchLoader.requestFocus()
++            return
++        }
++        var focused = prv.focusOnSelected()
++        if (!focused) {
++            prv.focusOnFirstEnabled()
++        }
++    }
++
++    property Component menuMetricsComponent: Component {
++        MenuMetrics{}
++    }
++
++    function navigateWithSymbolRequested(symbol, requestingMenuModel) {
++        // If this menu does not have the focus, pass on to the next open menu.
++        if (!content.navigationSection.active) {
++            if (root.isSubMenuOpen) {
++                root.subMenuLoader.menu.navigateWithSymbolRequested(symbol, requestingMenuModel)
++            }
++            return
++        }
++
++        // Find the currently active item (if any). The search will start from the item
++        // following it and will wrap from the beginning once the last item is reached.
++        let startingIndex = 0
++        for (let i = 0; i < listView.count; ++i) {
++            let loader = listView.itemAtIndex(i)
++            if (loader && !loader.isSeparator && loader.item && loader.item.navigation.active) {
++                startingIndex = i + 1
++                break
++            }
++        }
++
++        // Find the first menu item that matches the given underlined symbol (letter).
++        let firstMatchingIndex = -1
++        let isSingleMatch = true
++        for (let j = 0; j < listView.count; ++j) {
++            let index = startingIndex + j
++            if (index >= listView.count) {
++                index -= listView.count
++            }
++
++            let item = Boolean(model.get) ? model.get(index).item : model[index]
++            if (item && item.enabled && requestingMenuModel.menuItemMatchesSymbol(item, symbol)) {
++                if (firstMatchingIndex === -1) {
++                    firstMatchingIndex = index
++                } else {
++                    isSingleMatch = false
++                    break
++                }
++            }
++        }
++
++        // Highlight the first matching menu item. If it is the only match, click it.
++        // Otheriwise do nothing and give the user a chance to navigate to the other matches.
++        if (firstMatchingIndex !== -1) {
++            let loader = listView.itemAtIndex(firstMatchingIndex)
++            if (loader) {
++                if (root.isSubMenuOpen && root.subMenuLoader.parent !== loader.item) {
++                    root.subMenuLoader.close()
++                }
++
++                loader.item.navigation.requestActive()
++
++                if (isSingleMatch) {
++                    Qt.callLater(loader.item.clicked, null)
++                }
++            }
++        }
++    }
++
++    function closeSubMenu() {
++        if (root.isSubMenuOpen) {
++            root.subMenuLoader.close()
++        }
++    }
++
++    property var subMenuLoader: null
++    readonly property bool isSubMenuOpen: Boolean(root.subMenuLoader) && root.subMenuLoader.isMenuOpened
++    property MenuMetrics menuMetrics: null
++
++    readonly property bool isPlacedAbove: root.popupPosition === PopupPosition.Top
++
++    Controls.Popup {
++        id: popup
++
++        popupType: Controls.Popup.Item
++        parent: root.window ? root.window.contentItem : null
++        width: content.implicitWidth
++        height: content.implicitHeight
++        padding: 0
++        modal: false
++        focus: false
++        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
++
++        background: Item {}
++
++        onAboutToHide: {
++            root.closeSubMenu()
++        }
++
++        onOpened: {
++            root.opened()
++            Qt.callLater(root.positionPopup)
++        }
++
++        onClosed: {
++            content.focus = false
++            const force = root.closeForce
++            root.closeForce = false
++            root.closed(force)
++        }
++
++    contentItem: PopupContent {
++        id: content
++
++        property alias cascadeAlign: root.cascadeAlign
++
++        objectName: "Menu_MenuViewContent"
++
++        contentWidth: root.desiredWidth
++        contentHeight: root.desiredHeight
++
++        padding: root.padding
++        margins: 0
++
++        showArrow: root.showArrow
++        popupPosition: root.popupPosition
++        isOpened: root.isOpened
++
++        animationEnabled: false //! NOTE disabled - because trouble with simultaneous opening of submenu
++        closeOnEscape: false
++
++        navigationSection.onNavigationEvent: function(event) {
++            if (event.type === NavigationEvent.Escape) {
++                if (root.isSubMenuOpen) {
++                    root.subMenuLoader.close()
++                } else {
++                    root.close()
++                }
++            }
++        }
++
++        property NavigationPanel navigationPanel: NavigationPanel {
++            name: "StyledMenu"
++            section: content.navigationSection
++            direction: NavigationPanel.Vertical
++            order: 1
++
++            accessible.name: root.accessibleName
++
++            onNavigationEvent: function(event) {
++                switch (event.type) {
++                case NavigationEvent.Right:
++                    var selectedItem = prv.selectedItem()
++                    if (!Boolean(selectedItem) || !selectedItem.hasSubMenu) {
++                       if (root.hasSiblingMenus)  {
++                            root.close(true)
++                            root.openNextMenu()
++                       }
++                        return
++                    }
++
++                    //! NOTE Go to submenu if shown
++                    selectedItem.openSubMenuRequested(false)
++
++                    event.accepted = true
++
++                    break
++                case NavigationEvent.Left:
++                    if (root.isSubMenuOpen) {
++                        root.subMenuLoader.close()
++                        event.accepted = true
++                        return
++                    }
++
++                    //! NOTE Go to parent item
++                    if (root.navigationParentControl) {
++                        root.navigationParentControl.requestActive()
++                    }
++
++                    root.close()
++
++                    if(root.hasSiblingMenus) {
++                        root.openPrevMenu()
++                    }
++                    break
++                case NavigationEvent.Up:
++                case NavigationEvent.Down:
++                    if (root.isSubMenuOpen) {
++                        root.subMenuLoader.close()
++                    }
++
++                    break
++                }
++            }
++        }
++
++        onCloseRequested: {
++            root.close()
++        }
++
++        Component.onCompleted: {
++            var menuLoaderComponent = Qt.createComponent("../StyledMenuLoader.qml");
++            root.subMenuLoader = menuLoaderComponent.createObject(root.window)
++            root.subMenuLoader.menuAnchorItem = root.anchorItem
++            root.subMenuLoader.hasSiblingMenus = root.hasSiblingMenus
++
++            root.subMenuLoader.handleMenuItem.connect(function(itemId) {
++                root.handleMenuItem(itemId)
++            })
++
++            root.subMenuLoader.closed.connect(function(force) {
++                if (force) {
++                    root.close(true)
++                    root.openNextMenu()
++                }
++            })
++
++            shortcutOverrideModel.init()
++        }
++
++        Keys.onShortcutOverride: function(event) {
++            if (event.key === Qt.Key_Enter || event.key === Qt.Key_Return || event.key === Qt.Key_Escape) {
++                event.accepted = false
++                return
++            }
++
++            if (root.isSubMenuOpen && shortcutOverrideModel.isShortcutOverrideAllowed(event.key, event.modifiers)) {
++                event.accepted = true
++            } else {
++                event.accepted = false
++            }
++        }
++
++        ShortcutOverrideModel {
++            id: shortcutOverrideModel
++        }
++
++        Loader {
++            id: searchLoader
++
++            active: root.isSearchable
++
++            width: parent.width
++            height: item ? item.implicitHeight : 0
++
++            // If the window is placed above then the search goes underneath the list
++            y: root.isPlacedAbove ? parent.height - searchLoader.height : 0
++
++            signal requestFocus()
++
++            sourceComponent: Column {
++                width: parent.width
++
++                bottomPadding: root.isPlacedAbove ? root.viewMargins : 0
++                topPadding: root.isPlacedAbove ? 0 : root.viewMargins
++                spacing: root.viewMargins
++
++                SeparatorLine {
++                    visible: root.isPlacedAbove
++                    width: parent.width
++                }
++
++                SearchField {
++                    id: searchField
++
++                    navigation.panel: content.navigationPanel
++                    navigation.row: 0
++
++                    inputField.activeFocusOnPress: true
++
++                    anchors {
++                        left: parent.left
++                        right: parent.right
++
++                        leftMargin: root.viewMargins
++                        rightMargin: root.viewMargins
++                    }
++
++                    onSearchTextChanged: {
++                        if (root.isSubMenuOpen) {
++                            // This is a failsafe - see onIsSubmenuOpenChanged...
++                            return
++                        }
++                        root.isSearching = searchField.searchText !== ""
++                        filteredModel.setFilterText(searchField.searchText)
++                    }
++
++                    property bool searchNeedsRefocus: false
++
++                    Connections {
++                        target: root
++
++                        function onIsSubMenuOpenChanged() {
++                            // The following prevents a crash when typing while a submenu is open
++                            if (root.isSubMenuOpen) {
++                                if (searchField.inputField.focus) {
++                                    searchField.inputField.focus = false
++                                    searchField.searchNeedsRefocus = true
++                                }
++                                return
++                            }
++                            if (searchField.searchNeedsRefocus) {
++                                searchField.inputField.focus = true
++                                searchField.searchNeedsRefocus = false
++                            }
++                        }
++                    }
++
++                    Connections {
++                        target: searchLoader
++                        function onRequestFocus() { searchField.navigation.requestActive() }
++                    }
++                }
++
++                SeparatorLine {
++                    visible: !root.isPlacedAbove
++                    width: parent.width
++                }
++            }
++        }
++
++        StyledListView {
++            id: listView
++
++            // Slight hack: Due to the fact that this has a dynamic delegate, the height
++            // calculation occurs with an error (by default, the delegate height is taken
++            // as the item height). Let's manually calculate the height...
++            readonly property int actualHeight: {
++                const model = listView.model
++                if (!Boolean(model)) {
++                    return 0
++                }
++
++                var separatorCount = 0
++                for (let i = 0; i < model.length; i++) {
++                    let item = Boolean(model.get) ? model.get(i).item : model[i]
++                    if (!Boolean(item.title)) {
++                        separatorCount++
++                    }
++                }
++
++                var itemHeight = 0
++                for(var child in listView.contentItem.children) {
++                    itemHeight = Math.max(itemHeight, listView.contentItem.children[child].height)
++                }
++
++                const totalItemsHeight = itemHeight * (model.length - separatorCount)
++                const totalSeparatorsHeight = separatorCount * prv.separatorHeight
++                const totalMarginsHeight = listView.anchors.topMargin + listView.anchors.bottomMargin
++
++                return totalItemsHeight + totalSeparatorsHeight + totalMarginsHeight
++            }
++
++            FilteredFlyoutModel {
++                id: filteredModel
++                rawModel: root.model
++            }
++
++            width: parent.width
++            model: filteredModel.filteredModel
++
++            onModelChanged: {
++                root.menuMetrics = root.menuMetricsComponent.createObject(root)
++                root.menuMetrics.calculate(listView.model)
++            }
++
++            // It would be preferable to use a Column for this but, due to the height problems outlined
++            // above, the automatic height calculations do not work as expected...
++            anchors {
++                top: {
++                    if (!root.isSearchable) {
++                        return parent.top
++                    }
++                    return root.isPlacedAbove ? parent.top : searchLoader.bottom
++                }
++
++                bottom: {
++                    if (!root.isSearchable) {
++                        return parent.bottom
++                    }
++                    return root.isPlacedAbove ? searchLoader.top : parent.bottom
++                }
++
++                topMargin: root.viewMargins
++                bottomMargin: root.viewMargins
++            }
++
++            spacing: 0
++
++            // TODO: If it's true that the dynamic delegate causes problems with height calculations, then
++            // the following logic is also likely to be unreliable [C.M]
++            interactive: contentHeight > root.desiredHeight
++
++            arrowControlsAvailable: !root.isSearching
++            scrollBarPolicy: root.isSearching ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
++
++            QtObject {
++                id: prv
++
++                readonly property int separatorHeight: 1
++
++                function focusOnFirstEnabled() {
++                    for (var i = 0; i < listView.count; ++i) {
++                        var loader = listView.itemAtIndex(i)
++                        if (loader && !loader.isSeparator && loader.item && loader.item.enabled) {
++                            loader.item.navigation.requestActive()
++                            return true
++                        }
++                    }
++
++                    return false
++                }
++
++                function focusOnSelected() {
++                    var item = selectedItem()
++                    if (Boolean(item)) {
++                        item.navigation.requestActive()
++                        return true
++                    }
++
++                    return false
++                }
++
++                function selectedItem() {
++                    for (var i = 0; i < listView.count; ++i) {
++                        var loader = listView.itemAtIndex(i)
++                        if (loader && !loader.isSeparator && loader.item && loader.item.isSelected) {
++                            return loader.item
++                        }
++                    }
++
++                    return null
++                }
++            }
++
++            delegate: Loader {
++                id: loader
++
++                required property var model
++                required property int index
++
++                readonly property var modelData: Boolean(root.model.get) ? model.item : model.modelData
++                readonly property bool isSeparator: !(modelData?.title)
++
++                sourceComponent: isSeparator ? separatorComp : menuItemComp
++
++                Component {
++                    id: menuItemComp
++
++                    StyledMenuItem {
++                        id: item
++                        width: root.menuMetrics?.itemWidth ?? 0
++
++                        modelData: loader.modelData
++
++                        menuAnchorItem: root.anchorItem
++                        parentWindow: root.window
++
++                        navigation.panel: content.navigationPanel
++                        navigation.row: root.isSearchable ? loader.index + 1 : loader.index
++
++                        navigation.onActiveChanged: {
++                            if (item.navigation.active) {
++                                listView.positionViewAtIndex(loader.index, ListView.Contain)
++                            }
++                        }
++
++                        iconAndCheckMarkMode: root.menuMetrics?.iconAndCheckMarkMode || StyledMenuItem.None
++                        wideIcon: root.menuMetrics?.hasItemsWithWideIcon || false
++
++                        reserveSpaceForShortcutsOrSubmenuIndicator: Boolean(root.menuMetrics) ?
++                                                                        (root.menuMetrics.hasItemsWithShortcut || root.menuMetrics.hasItemsWithSubmenu) : false
++
++                        padding: root.padding
++
++                        subMenuShowed: root.isSubMenuOpen && root.subMenuLoader.parent === item
++
++                        onOpenSubMenuRequested: function(byHover) {
++                            if (!hasSubMenu) {
++                                if (byHover) {
++                                    root.subMenuLoader.close()
++                                }
++
++                                return
++                            }
++
++                            if (!byHover) {
++                                if (subMenuShowed) {
++                                    root.subMenuLoader.close()
++                                    return
++                                }
++                            }
++
++                            item.navigation.requestActive()
++
++                            root.subMenuLoader.parent = item
++                            root.subMenuLoader.open(subMenuItems)
++                        }
++
++                        onCloseSubMenuRequested: {
++                            root.subMenuLoader.close()
++                        }
++
++                        onHandleMenuItem: function(itemId) {
++                            // NOTE: reset view state
++                            listView.update()
++
++                            root.handleMenuItem(itemId)
++                        }
++                    }
++                }
++
++                Component {
++                    id: separatorComp
++
++                    Rectangle {
++                        width: root.menuMetrics?.itemWidth ?? 0
++                        height: prv.separatorHeight
++                        color: ui.theme.strokeColor
++                    }
++                }
++            }
++        }
++    }
++    }
++}
+diff --git a/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml b/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
+index 0bf06b526..aacc9b32d 100644
+--- a/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
++++ b/framework/uicomponents/qml/Muse/UiComponents/internal/StyledDropdownLoader.qml
+@@ -64,32 +64,71 @@ Loader {
+         }
+     }
+ 
+-    sourceComponent: StyledDropdownView {
+-        id: item
++    sourceComponent: Qt.platform.os === "android" ? androidDropdownComponent : desktopDropdownComponent
+ 
+-        visibleItemsCount: loader.visibleItemsCount
+-        currentIndex: loader.currentIndex
+-        itemWidth: loader.itemWidth
+-        itemHeight: loader.itemHeight
+-        fitsContents: loader.fitsContents
++    Component {
++        id: desktopDropdownComponent
+ 
+-        contentListItem: loader.contentListItem
+-        textRole: loader.textRole
+-        valueRole: loader.valueRole
++        StyledDropdownView {
++            id: item
+ 
+-        itemColor: loader.itemColor
+-        background.color: loader.backgroundColor
++            visibleItemsCount: loader.visibleItemsCount
++            currentIndex: loader.currentIndex
++            itemWidth: loader.itemWidth
++            itemHeight: loader.itemHeight
++            fitsContents: loader.fitsContents
+ 
+-        parentWindow: loader.parentWindow
+-        accessibleWindow: loader.Window.window
++            contentListItem: loader.contentListItem
++            textRole: loader.textRole
++            valueRole: loader.valueRole
+ 
+-        onHandleItem: function(index, value) {
+-            item.close()
+-            Qt.callLater(loader.handleItem, index, value)
++            itemColor: loader.itemColor
++            background.color: loader.backgroundColor
++
++            parentWindow: loader.parentWindow
++            accessibleWindow: loader.Window.window
++
++            onHandleItem: function(index, value) {
++                item.close()
++                Qt.callLater(loader.handleItem, index, value)
++            }
++
++            onClosed: {
++                Qt.callLater(prv.unload)
++            }
+         }
++    }
++
++    Component {
++        id: androidDropdownComponent
++
++        InlineStyledDropdownView {
++            id: item
++
++            visibleItemsCount: loader.visibleItemsCount
++            currentIndex: loader.currentIndex
++            itemWidth: loader.itemWidth
++            itemHeight: loader.itemHeight
++            fitsContents: loader.fitsContents
++
++            contentListItem: loader.contentListItem
++            textRole: loader.textRole
++            valueRole: loader.valueRole
++
++            itemColor: loader.itemColor
++            backgroundColor: loader.backgroundColor
++            accessibleWindow: loader.Window.window
++
++            onHandleItem: function(index, value) {
++                item.close()
++                Qt.callLater(loader.handleItem, index, value)
++            }
+ 
+-        onClosed: {
+-            Qt.callLater(prv.unload)
++            onIsOpenedChanged: {
++                if (!item.isOpened) {
++                    Qt.callLater(prv.unload)
++                }
++            }
+         }
+     }
+ 
