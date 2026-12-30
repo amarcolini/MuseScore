@@ -74,10 +74,10 @@ index 1e790b70b..dbf8be82a 100644
          platform/lin/alsaaudiodriver.cpp
 diff --git a/framework/audio/driver/platform/android/aaudioaudiodriver.cpp b/framework/audio/driver/platform/android/aaudioaudiodriver.cpp
 new file mode 100644
-index 000000000..14b6caa65
+index 000000000..779601fe5
 --- /dev/null
 +++ b/framework/audio/driver/platform/android/aaudioaudiodriver.cpp
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,175 @@
 +/*
 + * SPDX-License-Identifier: GPL-3.0-only
 + * MuseScore-Studio-CLA-applies
@@ -182,9 +182,27 @@ index 000000000..14b6caa65
 +void AAudioDriver::close()
 +{
 +    if (m_stream) {
-+        AAudioStream_requestStop(m_stream);
-+        AAudioStream_close(m_stream);
++        AAudioStream* stream = m_stream;
 +        m_stream = nullptr;
++
++        // requestStop() is asynchronous. Wait for the stream to reach STOPPED before
++        // destroying its callback state; legacy AAudio streams can still be inside a
++        // callback after the stop request.
++        AAudioStream_requestStop(stream);
++        aaudio_stream_state_t state = AAudioStream_getState(stream);
++        while (state != AAUDIO_STREAM_STATE_STOPPED
++               && state != AAUDIO_STREAM_STATE_CLOSED
++               && state != AAUDIO_STREAM_STATE_DISCONNECTED) {
++            aaudio_stream_state_t nextState = state;
++            const aaudio_result_t result = AAudioStream_waitForStateChange(
++                stream, state, &nextState, 1000000000 /* one second */);
++            if (result != AAUDIO_OK) {
++                break;
++            }
++            state = nextState;
++        }
++
++        AAudioStream_close(stream);
 +    }
 +}
 +
@@ -351,6 +369,33 @@ index b302083da..d1851c2ee 100644
  #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
      if (qEnvironmentVariableIsSet("MUSESCORE_FORCE_ALSA")) {
          if (name != "ALSA") {
+diff --git a/framework/audio/main/internal/startaudiocontroller.cpp b/framework/audio/main/internal/startaudiocontroller.cpp
+index 96c093fca..9a280c705 100644
+--- a/framework/audio/main/internal/startaudiocontroller.cpp
++++ b/framework/audio/main/internal/startaudiocontroller.cpp
+@@ -248,6 +248,12 @@ void StartAudioController::stopAudioProcessing()
+ #ifndef Q_OS_WASM
+     bool isEngineDeinited = false;
+ 
++#ifdef Q_OS_ANDROID
++    // AAudio calls EngineController::process() from a native callback thread. Stop
++    // those callbacks before deinitializing the engine they access.
++    audioDriverController()->close();
++#endif
++
+     //! NOTE Stop waiting for the engine to start: below we process the RPC channel,
+     //! and a still pending EngineRunning would send EngineInit in the middle of the shutdown
+     m_isEngineRunning.ch.disconnect(this);
+@@ -282,7 +288,9 @@ void StartAudioController::stopAudioProcessing()
+         LOGE() << "Engine deinit failed because of number of attempts exceeded";
+     }
+ 
++#ifndef Q_OS_ANDROID
+     audioDriverController()->close();
++#endif
+ 
+     if (m_worker && m_worker->isRunning()) {
+         m_worker->stop();
 diff --git a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp b/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
 index cb83ee0b5..c7dc93b9a 100644
 --- a/framework/audio/main/platform/general/generalsoundfontcontroller.cpp
